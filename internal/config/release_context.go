@@ -14,19 +14,20 @@ import (
 
 // ReleaseContext defines the Git identity, history, and outputs of one release train.
 type ReleaseContext struct {
-	Name              string                   `mapstructure:"-"`
-	TagPrefix         domain.TagPrefix         `mapstructure:"tag_prefix"`
-	InitialVersion    string                   `mapstructure:"initial_version"`
-	CliffConfig       string                   `mapstructure:"cliff_config"`
-	Changelog         string                   `mapstructure:"changelog"`
-	ReleaseNotes      string                   `mapstructure:"release_notes"`
-	ReleaseBody       string                   `mapstructure:"release_body"`
-	ReleaseNotesDir   string                   `mapstructure:"release_notes_dir"`
-	ReleaseArtifacts  []ReleaseArtifactCommand `mapstructure:"release_artifacts"`
-	includePaths      []string
-	excludePaths      []string
-	defaultTagPattern string
-	ignoreTags        string
+	Name                     string                   `mapstructure:"-"`
+	TagPrefix                domain.TagPrefix         `mapstructure:"tag_prefix"`
+	InitialVersion           string                   `mapstructure:"initial_version"`
+	CliffConfig              string                   `mapstructure:"cliff_config"`
+	PreserveChangelogHistory bool                     `mapstructure:"preserve_changelog_history"`
+	Changelog                string                   `mapstructure:"changelog"`
+	ReleaseNotes             string                   `mapstructure:"release_notes"`
+	ReleaseBody              string                   `mapstructure:"release_body"`
+	ReleaseNotesDir          string                   `mapstructure:"release_notes_dir"`
+	ReleaseArtifacts         []ReleaseArtifactCommand `mapstructure:"release_artifacts"`
+	includePaths             []string
+	excludePaths             []string
+	defaultTagPattern        string
+	ignoreTags               string
 }
 
 var contextNamePattern = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)

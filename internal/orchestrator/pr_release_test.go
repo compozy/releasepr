@@ -49,6 +49,10 @@ func TestPRReleaseOrchestrator_generateChangelog(t *testing.T) {
 		scopedChangelog := "## v1.1.0\n\n### Features\n- Current release"
 		fullChangelog := "# Changelog\n\n" + scopedChangelog + "\n\n## v1.0.0\n\n### Features\n- Previous release"
 		previousReleaseNotes := "## v1.0.0\n\n### Features\n- Previous release"
+		require.NoError(
+			t,
+			afero.WriteFile(fsRepo, "CHANGELOG.md", []byte("# Changelog\n\n## Imported release\n\nOld content"), 0644),
+		)
 		require.NoError(t, afero.WriteFile(fsRepo, "RELEASE_NOTES.md", []byte(previousReleaseNotes), 0644))
 		require.NoError(t, fsRepo.MkdirAll(".release-notes", 0755))
 		require.NoError(t, afero.WriteFile(fsRepo, ".release-notes/manual.md", []byte(`---
@@ -151,6 +155,18 @@ Only this release needs these notes.
 		assert.Contains(t, releaseNotesDocument, "## v1.0.0")
 		assert.NotContains(t, releaseNotesDocument, "- Old content")
 		cliffSvc.AssertExpectations(t)
+	})
+}
+
+func TestMergeChangelogHistory(t *testing.T) {
+	t.Run("Should replace exact generated headings and keep legacy section bytes in order", func(t *testing.T) {
+		generated := "# Changelog\n\n## ui-v0.1.13\n\nCurrent release"
+		v12 := "## v0.1.12 (2026-11-21)\r\n\r\nA hard break  \r\nnext line\r\n~~~md\r\n## ui-v0.1.13\r\n~~~"
+		v11 := "## v0.1.11\r\n\r\n  Indented text  \r\n"
+		old := "# Changelog\r\n\r\n" + v12 + "\r\n\r\n\r\n## ui-v0.1.13\r\n\r\nStale section\r\n\r\n" + v11
+		expected := generated + "\n\n" + v12 + "\r\n\r\n" + v11
+		require.Equal(t, expected, mergeChangelogHistory(generated, old))
+		require.Equal(t, expected, mergeChangelogHistory(generated, expected))
 	})
 }
 

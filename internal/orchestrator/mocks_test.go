@@ -16,6 +16,11 @@ type mockGitExtendedRepository struct {
 	baseHeadError   error
 }
 
+func (m *mockGitExtendedRepository) ReadHeadFile(ctx context.Context, path string) (string, error) {
+	args := m.Called(ctx, path)
+	return args.String(0), args.Error(1)
+}
+
 // GitRepository methods
 func (m *mockGitExtendedRepository) LatestTag(ctx context.Context) (string, error) {
 	args := m.Called(ctx)

@@ -31,6 +31,7 @@ type GitReleaseBodyRepository interface {
 type GitOrchestrationRepository interface {
 	GitExtendedRepository
 	BaseHeadMessage(ctx context.Context, base string) (string, error)
+	ReadHeadFile(ctx context.Context, path string) (string, error)
 	GitReleasePlanRepository
 	GitReleaseBodyRepository
 }

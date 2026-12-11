@@ -337,6 +337,13 @@ func (o *PRReleaseOrchestrator) generateChangelog(
 	if err != nil {
 		return nil, fmt.Errorf("failed to build complete changelog: %w", err)
 	}
+	if release.PreserveChangelogHistory {
+		previous, err := o.gitRepo.ReadHeadFile(ctx, release.Changelog)
+		if err != nil {
+			return nil, fmt.Errorf("failed to read committed changelog %s: %w", release.Changelog, err)
+		}
+		fullChangelog = mergeChangelogHistory(fullChangelog, previous)
+	}
 	if err := afero.WriteFile(
 		o.fsRepo,
 		release.Changelog,

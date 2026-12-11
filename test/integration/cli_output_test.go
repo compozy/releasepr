@@ -94,6 +94,7 @@ func checkReleaseContexts(t *testing.T, binary string) {
     cliff_config: ui-cliff.toml
     initial_version: 0.1.13
     changelog: packages/ui/CHANGELOG.md
+    preserve_changelog_history: true
     release_notes: packages/ui/RELEASE_NOTES.md
     release_body: packages/ui/RELEASE_BODY.md
     release_notes_dir: packages/ui/.release-notes
@@ -128,6 +129,9 @@ conventional_commits = true
 	run("git", "commit", "-m", "build: configure UI", "-m", "Release-As: 9.9.9")
 	run(binary, "pr-release", "--context", "ui", "--dry-run", "--skip-pr")
 	assert.Equal(t, "main\n", run("git", "branch", "--show-current"))
+	const changelogPath = "packages/ui/CHANGELOG.md"
+	const legacy = "## v0.1.12 (2026-11-21)\n\nPrior UI fix.\n\n## v0.1.11\n\nFirst import.\n"
+	write(changelogPath, "# Changelog\n\n"+legacy)
 	write("packages/ui/package.json", `{"name":"@worqio/ui","version":"0.1.12"}`)
 	run(
 		binary,
@@ -170,7 +174,19 @@ conventional_commits = true
 	assert.Contains(t, body, "improve dialog")
 	assert.Contains(t, body, "##### UI note")
 	assert.NotContains(t, body, "sdk setup")
+	write(changelogPath, "## Uncommitted draft\n")
+	run(binary, "--context", "ui", "dry-run")
+	preview, err := os.ReadFile(filepath.Join(dir, changelogPath))
+	require.NoError(t, err)
+	require.True(t, strings.HasPrefix(string(preview), "# Changelog\n\n## ui-v0.1.13"))
+	require.True(t, strings.HasSuffix(string(preview), "\n\n"+legacy))
+	require.NotContains(t, string(preview), "Uncommitted draft")
+	run(binary, "--context", "ui", "dry-run")
+	rerun, err := os.ReadFile(filepath.Join(dir, changelogPath))
+	require.NoError(t, err)
+	require.Equal(t, preview, rerun)
 	run(binary, "--context", "ui", "pr-release", "--skip-pr")
+	assert.Equal(t, string(preview), run("git", "show", "HEAD:"+changelogPath))
 	assert.Equal(t, "release/ui-v0.1.13\n", run("git", "branch", "--show-current"))
 	assert.Equal(t, "build: prepare release ui-v0.1.13\n", run("git", "log", "-1", "--format=%s"))
 	assert.Equal(t, `{"version":"0.2.1"}`, run("git", "show", "HEAD:package.json"))

@@ -72,6 +72,7 @@ Each named train has its own tags, release branches, labels, notes, and artifact
 | `cliff_config` | path | git-cliff TOML file. Defaults to the root `cliff.toml`. |
 | `initial_version` | string | Exact first unprefixed SemVer when the train has no tags. If omitted, git-cliff selects its initial version. |
 | `changelog` | path, required | Complete changelog for this train. |
+| `preserve_changelog_history` | boolean | Append committed sections whose headings are absent from the generated changelog. Defaults to `false`. |
 | `release_notes` | path, required | Historical release notes for this train. |
 | `release_body` | path, required | Markdown body for the current release. |
 | `release_notes_dir` | path, required | Active notes and their versioned archive. |
@@ -107,6 +108,12 @@ contexts:
         add: [packages/ui/package.json]
         timeout_seconds: 60
 ```
+
+For imported history, set `contexts.ui.preserve_changelog_history: true`.
+Release preparation and previews read the configured changelog from `HEAD`.
+They compare complete, case-sensitive `## ` heading lines, including dates. Generated sections replace matches.
+Other committed sections follow in their original order and retain their bytes, with one blank line between sections.
+The merged document keeps a single `# Changelog` title. Release notes already retain earlier versions.
 
 Configure the path scope and headings in `packages/ui/cliff.toml`.
 

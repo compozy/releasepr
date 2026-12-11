@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -480,6 +481,29 @@ func (r *gitRepository) GetHeadCommit(_ context.Context) (string, error) {
 		return "", fmt.Errorf("failed to get HEAD: %w", err)
 	}
 	return head.Hash().String(), nil
+}
+
+// ReadHeadFile returns committed file contents, or an empty string if HEAD has no such file.
+func (r *gitRepository) ReadHeadFile(ctx context.Context, path string) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	head, err := r.repo.Head()
+	if err != nil {
+		return "", err
+	}
+	commit, err := r.repo.CommitObject(head.Hash())
+	if err != nil {
+		return "", err
+	}
+	file, err := commit.File(path)
+	if errors.Is(err, object.ErrFileNotFound) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return file.Contents()
 }
 
 // ListLocalBranches returns a list of all local branch names.

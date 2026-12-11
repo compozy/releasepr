@@ -44,6 +44,11 @@ Searched in the current directory, first found wins:
 | `release_artifacts`        | list     | (empty)                              | Optional extra build commands; schema below. |
 | `contexts` | map | (empty) | Named release trains. See the [release contexts](../../../README.md#release-contexts) example. |
 
+Set `contexts.<name>.preserve_changelog_history: true` to retain imported changelog sections. The default is `false`.
+The CLI reads the context changelog from `HEAD`. Generated sections take precedence on exact, case-sensitive `## ` heading matches, including dates.
+It appends other committed sections in order and preserves their bytes, with one blank line between sections.
+This option applies to both release preparation and previews. Release notes already retain previous versions.
+
 CI auto-detection (drives the `log_format` default) checks any of: `CI`,
 `CONTINUOUS_INTEGRATION`, `GITHUB_ACTIONS`, `GITLAB_CI`, `CIRCLECI`, `TRAVIS`,
 `JENKINS_URL`, `BUILDKITE`, `DRONE`, `TEAMCITY_VERSION`.
