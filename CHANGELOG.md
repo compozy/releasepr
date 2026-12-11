@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.0.36 - 2026-12-11
+
+
+
+### 🎉 Features
+
+- Support independent release contexts in monorepos
+
+
+
 ## 0.0.35 - 2026-10-27
 
 
@@ -18,6 +28,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### 📚 Documentation
 
 - Document 0.x bump overrides in the releasepr skill (#28)
+
+
+
+### 📦 Build System
+
+- Prepare release v0.0.35 (#29)
+- Release v0.0.35
+- Release v0.0.35
 
 
 
@@ -462,6 +480,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - *(repo)* Fix build
 
 
+[0.0.36]: https://github.com/compozy/releasepr/compare/v0.0.35...v0.0.36
 [0.0.35]: https://github.com/compozy/releasepr/compare/v0.0.34...v0.0.35
 [0.0.34]: https://github.com/compozy/releasepr/compare/v0.0.33...v0.0.34
 [0.0.33]: https://github.com/compozy/releasepr/compare/v0.0.32...v0.0.33

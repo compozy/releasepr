@@ -1,13 +1,7 @@
-## 0.0.35 - 2026-10-27
+## 0.0.36 - 2026-12-11
 
 
 
-### 🐛 Bug Fixes
+### 🎉 Features
 
-- Close superseded release pull requests
-
-
-
-### 📚 Documentation
-
-- Document 0.x bump overrides in the releasepr skill (#28)
+- Support independent release contexts in monorepos

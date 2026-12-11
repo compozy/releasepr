@@ -1,3 +1,11 @@
+## 0.0.36 - 2026-12-11
+
+
+
+### 🎉 Features
+
+- Support independent release contexts in monorepos
+
 ## 0.0.35 - 2026-10-27
 
 
