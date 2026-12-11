@@ -15,6 +15,8 @@ import (
 )
 
 type Config struct {
+	Contexts              map[string]ReleaseContext `mapstructure:"contexts"`
+	selected              ReleaseContext
 	GithubToken           string                   `mapstructure:"github_token"`
 	GithubOwner           string                   `mapstructure:"github_owner"`
 	GithubRepo            string                   `mapstructure:"github_repo"`
@@ -105,7 +107,7 @@ func (c *Config) Validate() error {
 	if err := validateReleaseArtifacts(c.ReleaseArtifacts); err != nil {
 		return err
 	}
-	return nil
+	return validateContexts(c.Contexts)
 }
 
 func (c *Config) LoggerConfig() logger.Config {

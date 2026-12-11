@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/compozy/releasepr/internal/config"
+
 	"github.com/compozy/releasepr/internal/logger"
 	"github.com/compozy/releasepr/internal/repository"
 	"github.com/compozy/releasepr/internal/service"
@@ -117,6 +119,7 @@ func (o *DryRunOrchestrator) validateCliff(ctx context.Context) error {
 	log := o.logger(ctx)
 	log.Info("Running git-cliff --unreleased --verbose")
 	cmd := exec.CommandContext(ctx, "git-cliff", "--unreleased", "--verbose")
+	cmd.Args = append(cmd.Args, config.FromContext(ctx).Release().CliffArgs()...)
 	// Find the repository root by walking up directories
 	wd, err := os.Getwd()
 	if err != nil {
@@ -153,7 +156,7 @@ func (o *DryRunOrchestrator) runGoReleaserDry(ctx context.Context) error {
 		"--snapshot",
 		"--skip=publish",
 		"--clean",
-		"--release-notes="+ReleaseBodyOutputFile,
+		"--release-notes="+config.FromContext(ctx).Release().ReleaseBody,
 		"--release-header-tmpl="+releaseHeaderTmplPath,
 		"--release-footer-tmpl="+releaseFooterTmplPath,
 	)

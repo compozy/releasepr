@@ -248,6 +248,9 @@ func TestPRReleaseOrchestrator_releaseArtifactCommands(t *testing.T) {
 		assert.Equal(t, []string{"packages/site/content/blog/changelog/*.mdx"}, result.addPatterns)
 		assert.Empty(t, result.modifiedFiles)
 		assert.Equal(t, []string{"packages/site/content/blog/changelog/v1.2.3.mdx"}, result.createdFiles)
+		contextName, present := gotEnv["PR_RELEASE_CONTEXT"]
+		assert.True(t, present)
+		assert.Empty(t, contextName)
 		assert.Equal(t, "v1.2.3", gotEnv["PR_RELEASE_VERSION"])
 		assert.Equal(t, "1.2.3", gotEnv["PR_RELEASE_VERSION_NUMBER"])
 		assert.Equal(t, "release/v1.2.3", gotEnv["PR_RELEASE_BRANCH"])
@@ -332,7 +335,7 @@ func TestPRReleaseOrchestrator_createPullRequest(t *testing.T) {
 		).Return(githubStatusError(422)).Once()
 		orchestrator := &PRReleaseOrchestrator{githubRepo: githubRepo}
 
-		err := orchestrator.createPullRequest(t.Context(), "v1.0.0", "changelog", "", "release/v1.0.0")
+		err := orchestrator.createPullRequest(testReleaseContext(t), "v1.0.0", "changelog", "", "release/v1.0.0")
 
 		require.Error(t, err)
 		githubRepo.AssertExpectations(t)
@@ -360,7 +363,7 @@ func TestPRReleaseOrchestrator_createPullRequest(t *testing.T) {
 		).Return(nil).Once()
 		orchestrator := &PRReleaseOrchestrator{githubRepo: githubRepo}
 
-		err := orchestrator.createPullRequest(t.Context(), "v1.0.0", "changelog", "", "release/v1.0.0")
+		err := orchestrator.createPullRequest(testReleaseContext(t), "v1.0.0", "changelog", "", "release/v1.0.0")
 
 		require.NoError(t, err)
 		githubRepo.AssertExpectations(t)
@@ -1680,12 +1683,46 @@ func TestPRReleaseOrchestrator_SupersedeReleasePRs(t *testing.T) {
 		SameRepository: true,
 		Title:          "build: release v1.1.0",
 	}
+	t.Run("Should supersede only an older UI release while the SDK PR stays open", func(t *testing.T) {
+		cfg := testReleaseConfig()
+		cfg.Contexts = map[string]config.ReleaseContext{"ui": {TagPrefix: "ui-v"}}
+		require.NoError(t, cfg.SelectReleaseContext("ui"))
+		ctx := testReleaseContextWithConfig(t, cfg)
+		newUI := repository.PullRequest{
+			Number:         22,
+			URL:            "https://example.org/pull/22",
+			Head:           "release/ui-v0.1.14",
+			Title:          "build: release ui-v0.1.14",
+			SameRepository: true,
+		}
+		oldUI := repository.PullRequest{
+			Number:         21,
+			Head:           "release/ui-v0.1.13",
+			Labels:         []string{"release-pending-ui"},
+			SameRepository: true,
+		}
+		gh := &mockGithubExtendedRepository{openPRs: []repository.PullRequest{current, old, newUI, oldUI}}
+		gh.On("AddComment", mock.Anything, 21, "Superseded by "+newUI.URL+".").Return(nil).Once()
+		gh.On("ClosePR", mock.Anything, 21).Return(nil).Once()
+		orch := PRReleaseOrchestrator{githubRepo: gh}
+		require.NoError(t, orch.supersedeReleasePRs(ctx, newUI.Head, false))
+		assert.Equal(t, []string{"release-pending-ui", "automated-ui"}, releaseLabels(ctx))
+		assert.True(
+			t,
+			releaseHeadMatches(
+				"Merge pull request #22 from org/release/ui-v0.1.14\n\nbuild: release ui-v0.1.14",
+				"ui-v0.1.14",
+			),
+		)
+		gh.AssertExpectations(t)
+	})
 	for _, dryRun := range []bool{false, true} {
 		t.Run(
 			fmt.Sprintf("Should preserve foreign PRs and supersede owned PRs with dry run %t", dryRun),
 			func(t *testing.T) {
 				gh := &mockGithubExtendedRepository{openPRs: []repository.PullRequest{
 					current, old,
+					{Number: 16, Head: "release/ui-v1.0.0", SameRepository: true, Title: "build: release ui-v1.0.0"},
 					{Number: 11, Head: "release/v1.0.0", SameRepository: true, Labels: []string{"release-pending"}},
 					{Number: 12, Head: "release/v1.0.0", SameRepository: false, Labels: []string{"release-pending"}},
 					{Number: 13, Head: "feature/test", SameRepository: true, Labels: []string{"release-pending"}},
@@ -1719,7 +1756,7 @@ func TestPRReleaseOrchestrator_SupersedeReleasePRs(t *testing.T) {
 	t.Run("Should refuse closure without a confirmed replacement", func(t *testing.T) {
 		gh := &mockGithubExtendedRepository{openPRs: []repository.PullRequest{old}}
 		orch := &PRReleaseOrchestrator{githubRepo: gh}
-		require.ErrorContains(t, orch.supersedeReleasePRs(t.Context(), current.Head, false), "replacement PR")
+		require.ErrorContains(t, orch.supersedeReleasePRs(testReleaseContext(t), current.Head, false), "replacement PR")
 		gh.AssertNotCalled(t, "ClosePR", mock.Anything, mock.Anything)
 	})
 	for _, operation := range []string{"list", "comment", "close"} {
@@ -1736,7 +1773,7 @@ func TestPRReleaseOrchestrator_SupersedeReleasePRs(t *testing.T) {
 				gh.On("ClosePR", mock.Anything, old.Number).Return(failure).Once()
 			}
 			orch := &PRReleaseOrchestrator{githubRepo: gh}
-			require.ErrorIs(t, orch.supersedeReleasePRs(t.Context(), current.Head, false), failure)
+			require.ErrorIs(t, orch.supersedeReleasePRs(testReleaseContext(t), current.Head, false), failure)
 			gh.AssertNotCalled(t, "ClosePR", mock.Anything, current.Number)
 			gh.AssertExpectations(t)
 		})

@@ -75,7 +75,7 @@ This belongs to the prior stable line.
 			".release-notes/archive/v0.3.0/the-os.md",
 		}}
 		uc := NewRenderReleaseBodyUseCase(gitRepo, fsRepo, cliff)
-		body, err := uc.Execute(testRenderReleaseBodyContext(t), RenderReleaseBodyInput{
+		body, err := uc.Execute(testUseCaseContext(t), RenderReleaseBodyInput{
 			Tag:      "v0.3.0-beta.1",
 			GitRange: "v0.2.15..abcdef",
 			Initial:  false,
@@ -105,7 +105,7 @@ This belongs to the prior stable line.
 		cliff := &releaseBodyCliffStub{changelog: "## 0.4.0\n\n- Current delta"}
 		gitRepo := &releaseBodyGitStub{paths: []string{".release-notes/archive/v0.3.0/other.md"}}
 		uc := NewRenderReleaseBodyUseCase(gitRepo, fsRepo, cliff)
-		body, err := uc.Execute(testRenderReleaseBodyContext(t), RenderReleaseBodyInput{
+		body, err := uc.Execute(testUseCaseContext(t), RenderReleaseBodyInput{
 			Tag: "v0.4.0", GitRange: "v0.3.0-beta.39..HEAD",
 		})
 		require.NoError(t, err)
@@ -117,7 +117,7 @@ This belongs to the prior stable line.
 			".release-notes/stable.md", ".release-notes/archive/v0.4.0/stable.md",
 		))
 		gitRepo.paths = append(gitRepo.paths, ".release-notes/archive/v0.4.0/stable.md")
-		publishedBody, err := uc.Execute(testRenderReleaseBodyContext(t), RenderReleaseBodyInput{
+		publishedBody, err := uc.Execute(testUseCaseContext(t), RenderReleaseBodyInput{
 			Tag: "v0.4.0", GitRange: "v0.3.0-beta.39..release-commit",
 		})
 		require.NoError(t, err)
@@ -136,10 +136,10 @@ This belongs to the prior stable line.
 		cliff := &releaseBodyCliffStub{changelog: "## 1.0.0\n\n- Initial changes"}
 		uc := NewRenderReleaseBodyUseCase(&releaseBodyGitStub{}, fsRepo, cliff)
 		input := RenderReleaseBodyInput{Tag: "v1.0.0", Initial: true}
-		before, err := uc.Execute(testRenderReleaseBodyContext(t), input)
+		before, err := uc.Execute(testUseCaseContext(t), input)
 		require.NoError(t, err)
 		require.NoError(t, fsRepo.Rename(".release-notes/first.md", ".release-notes/archive/v1.0.0/first.md"))
-		after, err := uc.Execute(testRenderReleaseBodyContext(t), input)
+		after, err := uc.Execute(testUseCaseContext(t), input)
 		require.NoError(t, err)
 		assert.Contains(t, after, "Initial guidance.")
 		assert.NotContains(t, after, "Old guidance.")
@@ -151,7 +151,7 @@ This belongs to the prior stable line.
 
 		cliff := &releaseBodyCliffStub{changelog: "## 0.3.0-beta.2\n\n### Fixes\n\n- Fix recovery"}
 		uc := NewRenderReleaseBodyUseCase(&releaseBodyGitStub{}, afero.NewMemMapFs(), cliff)
-		body, err := uc.Execute(testRenderReleaseBodyContext(t), RenderReleaseBodyInput{
+		body, err := uc.Execute(testUseCaseContext(t), RenderReleaseBodyInput{
 			Tag:      "v0.3.0-beta.2",
 			GitRange: "v0.3.0-beta.1..fedcba",
 			Initial:  false,
@@ -169,7 +169,7 @@ This belongs to the prior stable line.
 			afero.NewMemMapFs(),
 			cliff,
 		)
-		body, err := uc.Execute(testRenderReleaseBodyContext(t), RenderReleaseBodyInput{
+		body, err := uc.Execute(testUseCaseContext(t), RenderReleaseBodyInput{
 			Tag:      "v0.3.0-beta.2",
 			GitRange: "v0.3.0-beta.1..fedcba",
 			Initial:  false,
@@ -183,14 +183,14 @@ This belongs to the prior stable line.
 
 		cliff := &releaseBodyCliffStub{changelog: "## 0.3.0-beta.2"}
 		uc := NewRenderReleaseBodyUseCase(&releaseBodyGitStub{}, afero.NewMemMapFs(), cliff)
-		body, err := uc.Execute(testRenderReleaseBodyContext(t), RenderReleaseBodyInput{Tag: "v0.3.0-beta.2"})
+		body, err := uc.Execute(testUseCaseContext(t), RenderReleaseBodyInput{Tag: "v0.3.0-beta.2"})
 		require.Error(t, err)
 		assert.Empty(t, body)
 		assert.ErrorContains(t, err, "initial release")
 	})
 }
 
-func testRenderReleaseBodyContext(t *testing.T) context.Context {
+func testUseCaseContext(t *testing.T) context.Context {
 	t.Helper()
 	ctx := config.IntoContext(t.Context(), config.DefaultConfig())
 	return logger.IntoContext(ctx, zap.NewNop())

@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/compozy/releasepr/internal/config"
+
 	"github.com/compozy/releasepr/internal/repository"
 	"github.com/spf13/afero"
 )
@@ -35,21 +37,22 @@ func (uc *ArchiveReleaseNotesUseCase) Execute(ctx context.Context, version strin
 	if trimmedVersion == "" {
 		return nil, fmt.Errorf("version cannot be empty")
 	}
-	exists, err := afero.DirExists(uc.fsRepo(), releaseNotesDir)
+	release := config.FromContext(ctx).Release()
+	exists, err := afero.DirExists(uc.fsRepo(), release.ReleaseNotesDir)
 	if err != nil {
 		return nil, fmt.Errorf("failed to inspect release notes directory: %w", err)
 	}
 	if !exists {
 		return &ArchiveReleaseNotesResult{}, nil
 	}
-	files, err := uc.activeReleaseNoteFiles()
+	files, err := uc.activeReleaseNoteFiles(release.ReleaseNotesDir)
 	if err != nil {
 		return nil, err
 	}
 	if len(files) == 0 {
 		return &ArchiveReleaseNotesResult{}, nil
 	}
-	archiveDir := releaseNotesArchiveDir(trimmedVersion)
+	archiveDir := releaseNotesArchiveDir(release.ReleaseNotesDir, trimmedVersion)
 	if err := uc.fsRepo().MkdirAll(archiveDir, 0755); err != nil {
 		return nil, fmt.Errorf("failed to create release notes archive directory: %w", err)
 	}
@@ -70,7 +73,7 @@ func (uc *ArchiveReleaseNotesUseCase) Execute(ctx context.Context, version strin
 			To:   target,
 		})
 	}
-	created, err := uc.ensureGitKeep()
+	created, err := uc.ensureGitKeep(release.GitKeepPath())
 	if err != nil {
 		if rollbackErr := uc.rollbackMoves(ctx, result.Moves); rollbackErr != nil {
 			return nil, errors.Join(err, fmt.Errorf("failed to roll back archived release notes: %w", rollbackErr))
@@ -128,8 +131,8 @@ func ParseArchiveReleaseNotesResult(data map[string]any) (*ArchiveReleaseNotesRe
 	return result, nil
 }
 
-func (uc *ArchiveReleaseNotesUseCase) activeReleaseNoteFiles() ([]string, error) {
-	entries, err := afero.ReadDir(uc.fsRepo(), releaseNotesDir)
+func (uc *ArchiveReleaseNotesUseCase) activeReleaseNoteFiles(dir string) ([]string, error) {
+	entries, err := afero.ReadDir(uc.fsRepo(), dir)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read release notes directory: %w", err)
 	}
@@ -138,13 +141,12 @@ func (uc *ArchiveReleaseNotesUseCase) activeReleaseNoteFiles() ([]string, error)
 		if entry.IsDir() || filepath.Ext(entry.Name()) != releaseNoteMarkdownExt {
 			continue
 		}
-		files = append(files, filepath.Join(releaseNotesDir, entry.Name()))
+		files = append(files, filepath.Join(dir, entry.Name()))
 	}
 	return files, nil
 }
 
-func (uc *ArchiveReleaseNotesUseCase) ensureGitKeep() (bool, error) {
-	gitKeepPath := releaseNotesGitKeepPath()
+func (uc *ArchiveReleaseNotesUseCase) ensureGitKeep(gitKeepPath string) (bool, error) {
 	exists, err := afero.Exists(uc.fsRepo(), gitKeepPath)
 	if err != nil {
 		return false, fmt.Errorf("failed to inspect release notes gitkeep: %w", err)

@@ -61,6 +61,111 @@ tools_dir: "tools"
 | `TOOLS_DIR`, `PR_RELEASE_TOOLS_DIR`, `COMPOZY_RELEASE_TOOLS_DIR`                                     | Directory containing NPM workspaces                              | No (defaults to `tools`)   |
 | `NPM_TOKEN`, `PR_RELEASE_NPM_TOKEN`, `COMPOZY_RELEASE_NPM_TOKEN`                                     | Token for publishing to NPM                                      | Required for publishing    |
 
+## Release contexts
+
+Use the global `--context NAME` flag to select a release train. Omit the flag for the default train.
+Each named train has its own tags, release branches, labels, notes, and artifact commands.
+
+| Key under `contexts.<name>` | Type | Behavior |
+| --- | --- | --- |
+| `tag_prefix` | string, required | Unique literal tag prefix. The default train reserves `v`. |
+| `cliff_config` | path | git-cliff TOML file. Defaults to the root `cliff.toml`. |
+| `initial_version` | string | Exact first unprefixed SemVer when the train has no tags. If omitted, git-cliff selects its initial version. |
+| `changelog` | path, required | Complete changelog for this train. |
+| `release_notes` | path, required | Historical release notes for this train. |
+| `release_body` | path, required | Markdown body for the current release. |
+| `release_notes_dir` | path, required | Active notes and their versioned archive. |
+| `release_artifacts` | list | Context-specific commands. Defaults to an empty list. |
+
+Paths are relative to the repository root. Give each train separate output files and a separate notes directory.
+Use a lowercase context name that starts with a letter and contains letters, digits, or hyphens.
+
+For example, an SDK uses the default `v` train. The UI package has version `0.1.12` and has no tags.
+Set the first UI release to `0.1.13` in `.pr-release.yaml`.
+
+```yaml
+contexts:
+  ui:
+    tag_prefix: ui-v
+    initial_version: "0.1.13"
+    cliff_config: packages/ui/cliff.toml
+    changelog: packages/ui/CHANGELOG.md
+    release_notes: packages/ui/RELEASE_NOTES.md
+    release_body: packages/ui/RELEASE_BODY.md
+    release_notes_dir: packages/ui/.release-notes
+    release_artifacts:
+      - name: ui-version
+        command: node
+        args:
+          - -e
+          - |
+            const fs = require("node:fs");
+            const path = "packages/ui/package.json";
+            const pkg = JSON.parse(fs.readFileSync(path, "utf8"));
+            pkg.version = process.env.PR_RELEASE_VERSION_NUMBER;
+            fs.writeFileSync(path, JSON.stringify(pkg, null, 2) + "\n");
+        add: [packages/ui/package.json]
+        timeout_seconds: 60
+```
+
+Configure the path scope and headings in `packages/ui/cliff.toml`.
+
+```toml
+[changelog]
+body = """
+## {{ version | default(value="Unreleased") }}
+{% for commit in commits %}- {{ commit.message }}
+{% endfor %}
+"""
+trim = true
+
+[git]
+include_paths = ["packages/ui/**"]
+conventional_commits = true
+commit_parsers = [
+  { message = "^build: (prepare )?release ui-v", skip = true },
+  { message = ".*", group = "Changes" },
+]
+
+[bump]
+features_always_bump_minor = false
+breaking_always_bump_major = false
+```
+
+The CLI applies the tag prefix to Git queries and git-cliff. It uses the selected TOML file's
+`git.include_paths` and `git.exclude_paths` for change detection and `Release-As` footers.
+A matching footer accepts the unprefixed version or the selected train's tag. It can raise the computed version.
+With no matching commits, the train skips release preparation. For the SDK, set its own scope in the root `cliff.toml`.
+
+```bash
+pr-release --context ui add-note --type fix --title "Dialog focus" --body "Restore focus when the dialog closes."
+pr-release --context ui dry-run
+pr-release --context ui pr-release --enable-rollback
+pr-release --context ui plan --ref HEAD --version 0.1.13 --channel stable --format github
+pr-release --context ui release-body --tag ui-v0.1.13 --initial
+```
+
+Run previews in a disposable checkout. For a named train, `dry-run` writes release documents and runs its artifact commands in the current checkout.
+The default `dry-run` retains its GoReleaser snapshot and CI comment.
+A UI release PR uses branch `release/ui-v0.1.13`, title `build: release ui-v0.1.13`, commit `build: prepare release ui-v0.1.13`, and labels `release-pending-ui` and `automated-ui`.
+Only the default train automatically updates the root `package.json`.
+
+### Artifact environment
+
+| Variable | First UI release in this example |
+| --- | --- |
+| `PR_RELEASE_CONTEXT` | `ui`. The default train receives an empty string. |
+| `PR_RELEASE_VERSION` | `ui-v0.1.13` |
+| `PR_RELEASE_VERSION_NUMBER` | `0.1.13` |
+| `PR_RELEASE_BRANCH` | `release/ui-v0.1.13` |
+| `PR_RELEASE_PREVIOUS_TAG` | Empty for an initial release. Subsequent releases receive the previous tag from this train. |
+| `PR_RELEASE_CHANGELOG_PATH` | `packages/ui/CHANGELOG.md` |
+| `PR_RELEASE_BODY_PATH` | `packages/ui/RELEASE_BODY.md` |
+| `PR_RELEASE_NOTES_PATH` | `packages/ui/RELEASE_NOTES.md` |
+| `PR_RELEASE_DATE` | Current UTC timestamp in RFC 3339 format |
+| `PR_RELEASE_GITHUB_OWNER` | Resolved GitHub owner, for example `worqio` |
+| `PR_RELEASE_GITHUB_REPO` | Resolved repository name, for example `platform` |
+
 ## Commands
 
 The CLI is built with Cobra and exposes the following commands:

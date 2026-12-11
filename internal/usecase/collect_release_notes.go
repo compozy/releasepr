@@ -7,6 +7,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/compozy/releasepr/internal/config"
+
 	"github.com/compozy/releasepr/internal/domain"
 	"github.com/compozy/releasepr/internal/logger"
 	"github.com/compozy/releasepr/internal/repository"
@@ -30,7 +32,7 @@ func (uc *CollectReleaseNotesUseCase) Execute(
 	ctx context.Context,
 	version string,
 ) (*domain.ReleaseNotesCollection, error) {
-	paths, err := uc.releaseNotePaths(version)
+	paths, err := uc.releaseNotePaths(config.FromContext(ctx).Release().ReleaseNotesDir, version)
 	if err != nil {
 		return nil, err
 	}
@@ -73,11 +75,11 @@ func (uc *CollectReleaseNotesUseCase) collectPaths(
 	}, nil
 }
 
-func (uc *CollectReleaseNotesUseCase) releaseNotePaths(version string) ([]string, error) {
+func (uc *CollectReleaseNotesUseCase) releaseNotePaths(dir, version string) ([]string, error) {
 	trimmedVersion := strings.TrimSpace(version)
-	directories := []string{releaseNotesDir}
+	directories := []string{dir}
 	if trimmedVersion != "" {
-		directories = append(directories, releaseNotesArchiveDir(trimmedVersion))
+		directories = append(directories, releaseNotesArchiveDir(dir, trimmedVersion))
 	}
 	paths := make([]string, 0)
 	for _, directory := range directories {

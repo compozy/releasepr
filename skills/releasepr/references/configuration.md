@@ -42,6 +42,7 @@ Searched in the current directory, first found wins:
 | `log_format`               | string   | `json` (or `console` when in CI)     | One of `json`, `console`. CI auto-detected. |
 | `git_push_timeout_minutes` | int      | `2`                                  | Must be 1–30 inclusive. |
 | `release_artifacts`        | list     | (empty)                              | Optional extra build commands; schema below. |
+| `contexts` | map | (empty) | Named release trains. See the [release contexts](../../../README.md#release-contexts) example. |
 
 CI auto-detection (drives the `log_format` default) checks any of: `CI`,
 `CONTINUOUS_INTEGRATION`, `GITHUB_ACTIONS`, `GITLAB_CI`, `CIRCLECI`, `TRAVIS`,
@@ -97,13 +98,14 @@ version-aware output and stage it via `add`:
 
 | Variable | Value |
 | -------- | ----- |
-| `PR_RELEASE_VERSION`        | Next version, e.g. `v1.4.0` |
-| `PR_RELEASE_VERSION_NUMBER` | Version without the leading `v`, e.g. `1.4.0` |
-| `PR_RELEASE_BRANCH`         | The `release/vX.Y.Z` branch name |
+| `PR_RELEASE_CONTEXT` | Selected context name, or an empty string for the default. |
+| `PR_RELEASE_VERSION` | Full release tag, e.g. `ui-v0.1.13`. |
+| `PR_RELEASE_VERSION_NUMBER` | Version without its configured prefix, e.g. `0.1.13` |
+| `PR_RELEASE_BRANCH`         | The `release/<full-tag>` branch name |
 | `PR_RELEASE_PREVIOUS_TAG`   | The previous release tag |
-| `PR_RELEASE_CHANGELOG_PATH` | `CHANGELOG.md` |
-| `PR_RELEASE_BODY_PATH`      | `RELEASE_BODY.md` |
-| `PR_RELEASE_NOTES_PATH`     | `RELEASE_NOTES.md` |
+| `PR_RELEASE_CHANGELOG_PATH` | Selected `changelog` path. Defaults to `CHANGELOG.md` on the default train. |
+| `PR_RELEASE_BODY_PATH`      | Selected `release_body` path. Defaults to `RELEASE_BODY.md` on the default train. |
+| `PR_RELEASE_NOTES_PATH`     | Selected `release_notes` path. Defaults to `RELEASE_NOTES.md` on the default train. |
 | `PR_RELEASE_DATE`           | UTC RFC3339 timestamp |
 | `PR_RELEASE_GITHUB_OWNER`   | Resolved owner |
 | `PR_RELEASE_GITHUB_REPO`    | Resolved repo |

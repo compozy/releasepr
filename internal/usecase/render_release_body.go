@@ -4,6 +4,9 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"strings"
+
+	"github.com/compozy/releasepr/internal/config"
 
 	"github.com/compozy/releasepr/internal/domain"
 	"github.com/compozy/releasepr/internal/repository"
@@ -62,12 +65,19 @@ func (uc *RenderReleaseBodyUseCase) RenderParts(
 	ctx context.Context,
 	input RenderReleaseBodyInput,
 ) (string, string, error) {
-	coreTag, err := domain.CoreReleaseTag(input.Tag)
+	release := config.FromContext(ctx).Release()
+	coreTag, err := release.TagPrefix.CoreReleaseTag(input.Tag)
 	if err != nil {
 		return "", "", err
 	}
 	if err := domain.ValidateReleaseSelector(input.GitRange, input.Initial); err != nil {
 		return "", "", err
+	}
+	if input.GitRange != "" {
+		previous, _, _ := strings.Cut(input.GitRange, "..")
+		if _, err := release.TagPrefix.ParseTag(previous, "previous release"); err != nil {
+			return "", "", err
+		}
 	}
 	changelog, err := uc.cliffSvc.GenerateReleaseBodyChangelog(
 		ctx,
@@ -94,20 +104,21 @@ func (uc *RenderReleaseBodyUseCase) collectNotes(
 	if gitRange == "" {
 		return collector.Execute(ctx, coreTag)
 	}
-	paths, err := collector.releaseNotePaths("")
+	dir := config.FromContext(ctx).Release().ReleaseNotesDir
+	paths, err := collector.releaseNotePaths(dir, "")
 	if err != nil {
 		return nil, err
 	}
-	archivedPaths, err := uc.gitRepo.AddedFiles(ctx, gitRange, releaseNotesDir)
+	archivedPaths, err := uc.gitRepo.AddedFiles(ctx, gitRange, dir)
 	if err != nil {
 		return nil, fmt.Errorf("failed to resolve release-note range: %w", err)
 	}
-	paths = append(paths, releaseNotePathsForCore(archivedPaths, coreTag)...)
+	paths = append(paths, releaseNotePathsForCore(archivedPaths, dir, coreTag)...)
 	return collector.collectPaths(ctx, paths)
 }
 
-func releaseNotePathsForCore(paths []string, coreTag string) []string {
-	archiveDir := filepath.Clean(releaseNotesArchiveDir(coreTag))
+func releaseNotePathsForCore(paths []string, dir, coreTag string) []string {
+	archiveDir := filepath.Clean(releaseNotesArchiveDir(dir, coreTag))
 	filtered := make([]string, 0, len(paths))
 	for _, path := range paths {
 		cleanPath := filepath.Clean(path)

@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/compozy/releasepr/internal/config"
+
 	"github.com/compozy/releasepr/internal/domain"
 )
 
@@ -42,7 +44,7 @@ func (s *cliffService) GenerateReleaseBodyChangelog(
 	gitRange string,
 	initialRelease bool,
 ) (string, error) {
-	if err := s.sanitizeVersion(tag); err != nil {
+	if err := s.sanitizeVersion(config.FromContext(ctx).Release().VersionNumber(tag)); err != nil {
 		return "", fmt.Errorf("invalid release tag: %w", err)
 	}
 	if err := domain.ValidateReleaseSelector(gitRange, initialRelease); err != nil {
@@ -62,6 +64,7 @@ func (s *cliffService) GenerateReleaseBodyChangelog(
 }
 
 func (s *cliffService) runCommand(ctx context.Context, args ...string) ([]byte, error) {
+	args = append(config.FromContext(ctx).Release().CliffArgs(), args...)
 	if s.executor != nil {
 		return s.executor(ctx, cliffCommand, args...)
 	}
@@ -163,6 +166,9 @@ func (s *cliffService) CalculateNextVersion(ctx context.Context, latestTag strin
 	// interpret the given tag as the *target* version, which results in the
 	// same tag being echoed back.  Therefore we only need --bumped-version.
 	args := []string{"--bumped-version"}
+	if config.FromContext(ctx).Release().Name != "" && latestTag != "" {
+		args = append(args, latestTag+"..HEAD")
+	}
 
 	output, err := s.runCommand(ctx, args...)
 	if err != nil {
@@ -170,7 +176,7 @@ func (s *cliffService) CalculateNextVersion(ctx context.Context, latestTag strin
 	}
 
 	// Validate output before parsing
-	versionStr := strings.TrimSpace(string(output))
+	versionStr := config.FromContext(ctx).Release().VersionNumber(strings.TrimSpace(string(output)))
 	if versionStr == "" {
 		return nil, fmt.Errorf("git-cliff returned empty version")
 	}
@@ -183,9 +189,9 @@ func (s *cliffService) CalculateNextVersion(ctx context.Context, latestTag strin
 	return domain.NewVersion(versionStr)
 }
 
-func (s *cliffService) changelogArgs(version, mode string) ([]string, error) {
+func (s *cliffService) changelogArgs(ctx context.Context, version, mode string) ([]string, error) {
 	if version != "" {
-		if err := s.sanitizeVersion(version); err != nil {
+		if err := s.sanitizeVersion(config.FromContext(ctx).Release().VersionNumber(version)); err != nil {
 			return nil, fmt.Errorf("invalid version: %w", err)
 		}
 	}
@@ -205,11 +211,11 @@ func (s *cliffService) changelogArgs(version, mode string) ([]string, error) {
 	}
 }
 
-func (s *cliffService) fullChangelogArgs(version string) ([]string, error) {
+func (s *cliffService) fullChangelogArgs(ctx context.Context, version string) ([]string, error) {
 	if version == "" {
 		return []string{"-o", "-"}, nil
 	}
-	if err := s.sanitizeVersion(version); err != nil {
+	if err := s.sanitizeVersion(config.FromContext(ctx).Release().VersionNumber(version)); err != nil {
 		return nil, fmt.Errorf("invalid version: %w", err)
 	}
 	return []string{cliffArgTag, version, "-o", "-"}, nil
@@ -225,7 +231,7 @@ func (s *cliffService) validateChangelogOutput(output []byte) (string, error) {
 
 // GenerateChangelog generates a changelog.
 func (s *cliffService) GenerateChangelog(ctx context.Context, version, mode string) (string, error) {
-	args, err := s.changelogArgs(version, mode)
+	args, err := s.changelogArgs(ctx, version, mode)
 	if err != nil {
 		return "", err
 	}
@@ -238,7 +244,7 @@ func (s *cliffService) GenerateChangelog(ctx context.Context, version, mode stri
 
 // GenerateFullChangelog renders the complete changelog using git-cliff.
 func (s *cliffService) GenerateFullChangelog(ctx context.Context, version string) (string, error) {
-	args, err := s.fullChangelogArgs(version)
+	args, err := s.fullChangelogArgs(ctx, version)
 	if err != nil {
 		return "", err
 	}

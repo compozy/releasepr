@@ -7,7 +7,7 @@ import (
 	"os/exec"
 	"strings"
 
-	"github.com/Masterminds/semver/v3"
+	"github.com/compozy/releasepr/internal/config"
 )
 
 func (r *gitRepository) bridgeReleaseTag(ctx context.Context, commit, excludeTag, previous string) (string, error) {
@@ -36,13 +36,14 @@ func (r *gitRepository) selectBridgeReleaseTag(
 	positions map[string]int,
 	boundary int,
 ) (string, error) {
-	output, err := r.runReadOnlyGit(ctx, "tag", "--list", "v*")
+	prefix := config.FromContext(ctx).Release().TagPrefix
+	output, err := r.runReadOnlyGit(ctx, "tag", "--list", string(prefix)+"*")
 	if err != nil {
 		return "", fmt.Errorf("failed to list bridge release tags: %w", err)
 	}
 	best, bestPosition := previous, boundary
 	for _, tag := range strings.Fields(output) {
-		version, parseErr := semver.StrictNewVersion(strings.TrimPrefix(tag, "v"))
+		version, parseErr := prefix.ParseTag(tag, "release")
 		if tag == excludeTag || parseErr != nil {
 			continue
 		}
@@ -54,7 +55,7 @@ func (r *gitRepository) selectBridgeReleaseTag(
 			continue
 		}
 		if position == bestPosition && best != "" {
-			bestVersion, versionErr := semver.StrictNewVersion(strings.TrimPrefix(best, "v"))
+			bestVersion, versionErr := prefix.ParseTag(best, "release")
 			if versionErr != nil || !version.GreaterThan(bestVersion) {
 				continue
 			}

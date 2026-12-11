@@ -1,16 +1,29 @@
 package usecase
 
 import (
-	"context"
 	"errors"
 	"testing"
 
+	"github.com/compozy/releasepr/internal/config"
 	"github.com/compozy/releasepr/internal/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 func TestCalculateVersionUseCase_Execute(t *testing.T) {
+	t.Run("Should use the named initial version and apply a scoped footer", func(t *testing.T) {
+		cfg := config.DefaultConfig()
+		cfg.Contexts = map[string]config.ReleaseContext{"ui": {TagPrefix: "ui-v", InitialVersion: "0.1.13"}}
+		require.NoError(t, cfg.SelectReleaseContext("ui"))
+		ctx := config.IntoContext(t.Context(), cfg)
+		gitRepo := new(mockGitRepository)
+		gitRepo.On("LatestTag", ctx).Return("", nil)
+		gitRepo.On("CommitMessagesSinceStableRelease", ctx).Return([]string{"fix: ui\n\nRelease-As: ui-v0.2.0"}, nil)
+		uc := CalculateVersionUseCase{GitRepo: gitRepo, CliffSvc: new(mockCliffService)}
+		v, err := uc.Execute(ctx)
+		require.NoError(t, err)
+		assert.Equal(t, "0.2.0", v.Version.String())
+	})
 	t.Run("Should calculate next version from latest tag", func(t *testing.T) {
 		gitRepo := new(mockGitRepository)
 		cliffSvc := new(mockCliffService)
@@ -18,7 +31,7 @@ func TestCalculateVersionUseCase_Execute(t *testing.T) {
 			GitRepo:  gitRepo,
 			CliffSvc: cliffSvc,
 		}
-		ctx := context.Background()
+		ctx := testUseCaseContext(t)
 		expectedVer, _ := domain.NewVersion("v1.1.0")
 		gitRepo.On("LatestTag", ctx).Return("v1.0.0", nil)
 		cliffSvc.On("CalculateNextVersion", ctx, "v1.0.0").Return(expectedVer, nil)
@@ -36,7 +49,7 @@ func TestCalculateVersionUseCase_Execute(t *testing.T) {
 			GitRepo:  gitRepo,
 			CliffSvc: cliffSvc,
 		}
-		ctx := context.Background()
+		ctx := testUseCaseContext(t)
 		expectedVer, _ := domain.NewVersion("v0.1.0")
 		gitRepo.On("LatestTag", ctx).Return("", nil)
 		// When no tag exists, the use case now defaults to "v0.0.0"
@@ -55,7 +68,7 @@ func TestCalculateVersionUseCase_Execute(t *testing.T) {
 			GitRepo:  gitRepo,
 			CliffSvc: cliffSvc,
 		}
-		ctx := context.Background()
+		ctx := testUseCaseContext(t)
 		expectedVer, _ := domain.NewVersion("v1.0.0")
 
 		// Set INITIAL_VERSION environment variable
@@ -78,7 +91,7 @@ func TestCalculateVersionUseCase_Execute(t *testing.T) {
 			GitRepo:  gitRepo,
 			CliffSvc: cliffSvc,
 		}
-		ctx := context.Background()
+		ctx := testUseCaseContext(t)
 		expectedErr := errors.New("git error")
 		gitRepo.On("LatestTag", ctx).Return("", expectedErr)
 		version, err := uc.Execute(ctx)
@@ -94,7 +107,7 @@ func TestCalculateVersionUseCase_Execute(t *testing.T) {
 			GitRepo:  gitRepo,
 			CliffSvc: cliffSvc,
 		}
-		ctx := context.Background()
+		ctx := testUseCaseContext(t)
 		expectedErr := errors.New("cliff error")
 		gitRepo.On("LatestTag", ctx).Return("v1.0.0", nil)
 		cliffSvc.On("CalculateNextVersion", ctx, "v1.0.0").Return((*domain.Version)(nil), expectedErr)
@@ -109,7 +122,7 @@ func TestCalculateVersionUseCase_Execute(t *testing.T) {
 		gitRepo := new(mockGitRepository)
 		cliffSvc := new(mockCliffService)
 		uc := &CalculateVersionUseCase{GitRepo: gitRepo, CliffSvc: cliffSvc}
-		ctx := context.Background()
+		ctx := testUseCaseContext(t)
 		computed, _ := domain.NewVersion("v0.3.0")
 		gitRepo.On("LatestTag", ctx).Return("v0.3.0-beta.38", nil)
 		cliffSvc.On("CalculateNextVersion", ctx, "v0.3.0-beta.38").Return(computed, nil)
@@ -125,7 +138,7 @@ func TestCalculateVersionUseCase_Execute(t *testing.T) {
 		gitRepo := new(mockGitRepository)
 		cliffSvc := new(mockCliffService)
 		uc := &CalculateVersionUseCase{GitRepo: gitRepo, CliffSvc: cliffSvc}
-		ctx := context.Background()
+		ctx := testUseCaseContext(t)
 		computed, _ := domain.NewVersion("v1.1.0")
 		gitRepo.On("LatestTag", ctx).Return("v1.0.0", nil)
 		cliffSvc.On("CalculateNextVersion", ctx, "v1.0.0").Return(computed, nil)

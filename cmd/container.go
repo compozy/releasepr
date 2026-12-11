@@ -78,6 +78,16 @@ func InitCommands() error {
 	}
 	ctx = logger.IntoContext(ctx, appLogger)
 	rootCmd.SetContext(ctx)
+	var releaseContext string
+	rootCmd.PersistentFlags().StringVar(&releaseContext, "context", "", "Select a named release context")
+	rootCmd.PersistentPreRunE = func(cmd *cobra.Command, _ []string) error {
+		cfg := *config.FromContext(cmd.Context())
+		if err := cfg.SelectReleaseContext(releaseContext); err != nil {
+			return err
+		}
+		cmd.SetContext(config.IntoContext(cmd.Context(), &cfg))
+		return nil
+	}
 	rootCmd.PersistentPostRunE = func(cmd *cobra.Command, _ []string) error {
 		return logger.Sync(logger.FromContext(cmd.Context()))
 	}
@@ -161,13 +171,14 @@ func addOrchestratorCommands(
 	rootCmd.AddCommand(NewPlanCmd(usecase.NewPlanReleaseUseCase(gitExtRepo)))
 
 	// Create Dry Run orchestrator
-	goreleaserSvc := service.NewGoReleaserService()
+	versions := &usecase.CalculateVersionUseCase{GitRepo: gitExtRepo, CliffSvc: c.cliffSvc}
+	goreleaserSvc := service.NewGoReleaserService(versions.WithPredecessor)
 	dryRunOrch := orchestrator.NewDryRunOrchestrator(
 		githubExtRepo,
 		goreleaserSvc,
 		c.fsRepo,
 	)
-	rootCmd.AddCommand(NewDryRunCmd(dryRunOrch))
+	rootCmd.AddCommand(NewDryRunCmd(dryRunOrch, prOrch))
 
 	return nil
 }

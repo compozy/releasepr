@@ -30,7 +30,7 @@ func TestCliffService_GenerateChangelog(t *testing.T) {
 				return []byte("## 1.2.3"), nil
 			},
 		}
-		changelog, err := svc.GenerateChangelog(t.Context(), "v1.2.3", "release")
+		changelog, err := svc.GenerateChangelog(testCliffContext(t), "v1.2.3", "release")
 		require.NoError(t, err)
 		assert.Equal(t, "## 1.2.3", changelog)
 		assert.Equal(t, "git-cliff", command.name)
@@ -45,7 +45,7 @@ func TestCliffService_GenerateChangelog(t *testing.T) {
 				return []byte("## Unreleased"), nil
 			},
 		}
-		changelog, err := svc.GenerateChangelog(t.Context(), "v1.2.3", "update")
+		changelog, err := svc.GenerateChangelog(testCliffContext(t), "v1.2.3", "update")
 		require.NoError(t, err)
 		assert.Equal(t, "## Unreleased", changelog)
 		assert.Equal(t, "git-cliff", command.name)
@@ -53,7 +53,7 @@ func TestCliffService_GenerateChangelog(t *testing.T) {
 	})
 	t.Run("Should fail when release mode has no version", func(t *testing.T) {
 		svc := &cliffService{}
-		changelog, err := svc.GenerateChangelog(t.Context(), "", "release")
+		changelog, err := svc.GenerateChangelog(testCliffContext(t), "", "release")
 		require.Error(t, err)
 		assert.Empty(t, changelog)
 		assert.ErrorContains(t, err, "version required for release mode")
@@ -64,7 +64,7 @@ func TestCliffService_GenerateChangelog(t *testing.T) {
 				return []byte(" \n\t "), nil
 			},
 		}
-		changelog, err := svc.GenerateChangelog(t.Context(), "v1.2.3", "release")
+		changelog, err := svc.GenerateChangelog(testCliffContext(t), "v1.2.3", "release")
 		require.Error(t, err)
 		assert.Empty(t, changelog)
 		assert.ErrorContains(t, err, "git-cliff returned empty changelog")
@@ -139,7 +139,7 @@ func TestCliffService_GenerateChangelogIntegration(t *testing.T) {
 		initChangelogFixture(t, dir)
 		t.Chdir(dir)
 		svc := NewCliffService()
-		changelog, err := svc.GenerateChangelog(t.Context(), "v1.1.0", "release")
+		changelog, err := svc.GenerateChangelog(testCliffContext(t), "v1.1.0", "release")
 		require.NoError(t, err)
 		assert.Contains(t, changelog, "## 1.1.0")
 		assert.Contains(t, changelog, "Current release")
@@ -186,7 +186,7 @@ func TestCliffService_GenerateFullChangelog(t *testing.T) {
 				return []byte("# Changelog\n\n## 1.2.3"), nil
 			},
 		}
-		changelog, err := svc.GenerateFullChangelog(t.Context(), "v1.2.3")
+		changelog, err := svc.GenerateFullChangelog(testCliffContext(t), "v1.2.3")
 		require.NoError(t, err)
 		assert.Equal(t, "# Changelog\n\n## 1.2.3", changelog)
 		assert.Equal(t, "git-cliff", command.name)
@@ -201,7 +201,7 @@ func TestCliffService_GenerateFullChangelog(t *testing.T) {
 				return []byte("# Changelog\n\n## Unreleased"), nil
 			},
 		}
-		changelog, err := svc.GenerateFullChangelog(t.Context(), "")
+		changelog, err := svc.GenerateFullChangelog(testCliffContext(t), "")
 		require.NoError(t, err)
 		assert.Equal(t, "# Changelog\n\n## Unreleased", changelog)
 		assert.Equal(t, "git-cliff", command.name)
@@ -278,6 +278,26 @@ func runGit(t *testing.T, dir string, args ...string) {
 }
 
 func TestCliffService_CalculateNextVersion(t *testing.T) {
+	t.Run("Should bump only scoped commits after the UI tag", func(t *testing.T) {
+		dir := t.TempDir()
+		initChangelogFixture(t, dir)
+		t.Chdir(dir)
+		require.NoError(t, os.WriteFile("ui-cliff.toml", []byte("[git]\ninclude_paths = [\"fixture.txt\"]\n"), 0644))
+		runGit(t, dir, "add", "ui-cliff.toml")
+		runGit(t, dir, "commit", "-m", "build: prepare release")
+		runGit(t, dir, "tag", "ui-v0.1.13")
+		writeFixtureFile(t, dir, "ui fix")
+		runGit(t, dir, "add", "fixture.txt")
+		runGit(t, dir, "commit", "-m", "fix: improve dialog")
+		runGit(t, dir, "tag", "v9.0.0")
+		cfg := config.DefaultConfig()
+		cfg.Contexts = map[string]config.ReleaseContext{"ui": {TagPrefix: "ui-v", CliffConfig: "ui-cliff.toml"}}
+		require.NoError(t, cfg.SelectReleaseContext("ui"))
+		ctx := config.IntoContext(t.Context(), cfg)
+		version, err := NewCliffService().CalculateNextVersion(ctx, "ui-v0.1.13")
+		require.NoError(t, err)
+		assert.Equal(t, "0.1.14", version.Version.String())
+	})
 	t.Run("Should calculate next version from bumped version output", func(t *testing.T) {
 		command := &capturedCommand{}
 		svc := &cliffService{
@@ -287,7 +307,7 @@ func TestCliffService_CalculateNextVersion(t *testing.T) {
 				return []byte("v1.2.3\n"), nil
 			},
 		}
-		version, err := svc.CalculateNextVersion(t.Context(), "v1.2.2")
+		version, err := svc.CalculateNextVersion(testCliffContext(t), "v1.2.2")
 		require.NoError(t, err)
 		assert.Equal(t, "git-cliff", command.name)
 		assert.Equal(t, []string{"--bumped-version"}, command.args)
@@ -300,7 +320,7 @@ func TestCliffService_CalculateNextVersion(t *testing.T) {
 				return []byte("invalid"), nil
 			},
 		}
-		version, err := svc.CalculateNextVersion(t.Context(), "v1.2.2")
+		version, err := svc.CalculateNextVersion(testCliffContext(t), "v1.2.2")
 		require.Error(t, err)
 		assert.Nil(t, version)
 		assert.ErrorContains(t, err, "git-cliff returned invalid version")
@@ -314,7 +334,7 @@ func TestCliffService_CalculateNextVersion_Compatibility(t *testing.T) {
 				return []byte("v1.2.3-rc.1"), nil
 			},
 		}
-		version, err := svc.CalculateNextVersion(t.Context(), "v1.2.2")
+		version, err := svc.CalculateNextVersion(testCliffContext(t), "v1.2.2")
 		require.NoError(t, err)
 		require.NotNil(t, version)
 		expected, expectedErr := domain.NewVersion("v1.2.3-rc.1")

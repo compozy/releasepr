@@ -143,3 +143,35 @@ func TestValidateGitHubToken(t *testing.T) {
 		}
 	})
 }
+
+func TestReleaseContextConfiguration(t *testing.T) {
+	t.Run("Should reject ambiguous trains before preparing a release", func(t *testing.T) {
+		valid := ReleaseContext{
+			TagPrefix:       "ui-v",
+			Changelog:       "ui/CHANGELOG.md",
+			ReleaseBody:     "ui/BODY.md",
+			ReleaseNotes:    "ui/NOTES.md",
+			ReleaseNotesDir: "ui/.notes",
+		}
+		for _, tc := range []struct {
+			name   string
+			change func(*ReleaseContext)
+		}{
+			{"reserved prefix", func(r *ReleaseContext) { r.TagPrefix = "v" }},
+			{"shared root changelog", func(r *ReleaseContext) { r.Changelog = "CHANGELOG.md" }},
+			{"version with prefix", func(r *ReleaseContext) { r.InitialVersion = "v0.1.13" }},
+			{"missing notes directory", func(r *ReleaseContext) { r.ReleaseNotesDir = "" }},
+			{"path traversal", func(r *ReleaseContext) { r.ReleaseBody = "../BODY.md" }},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				entry := valid
+				tc.change(&entry)
+				require.Error(t, validateContexts(map[string]ReleaseContext{"ui": entry}))
+			})
+		}
+		require.NoError(t, validateContexts(map[string]ReleaseContext{"ui": valid}))
+		require.Error(t, validateContexts(map[string]ReleaseContext{"ui": valid, "other": valid}))
+		cfg := DefaultConfig()
+		require.ErrorContains(t, cfg.SelectReleaseContext("missing"), "unknown release context")
+	})
+}

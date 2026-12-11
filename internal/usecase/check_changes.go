@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/compozy/releasepr/internal/config"
+
 	"github.com/compozy/releasepr/internal/repository"
 	"github.com/compozy/releasepr/internal/service"
 )
@@ -21,7 +23,8 @@ func (uc *CheckChangesUseCase) Execute(ctx context.Context) (bool, string, error
 	if err != nil {
 		return false, "", fmt.Errorf("failed to get latest tag: %w", err)
 	}
-	if latestTag == "" {
+	release := config.FromContext(ctx).Release()
+	if latestTag == "" && !release.HasPathScope() {
 		return true, "", nil // Initial release
 	}
 	commitsSince, err := uc.GitRepo.CommitsSinceTag(ctx, latestTag)
@@ -31,9 +34,22 @@ func (uc *CheckChangesUseCase) Execute(ctx context.Context) (bool, string, error
 	if commitsSince == 0 {
 		return false, latestTag, nil
 	}
+	if latestTag == "" {
+		return true, "", nil
+	}
 	nextVer, err := uc.CliffSvc.CalculateNextVersion(ctx, latestTag)
 	if err != nil {
 		return false, latestTag, fmt.Errorf("failed to calculate next version: %w", err)
 	}
-	return nextVer.String() != latestTag, latestTag, nil
+	if nextVer.Tag(release.TagPrefix) != latestTag {
+		return true, latestTag, nil
+	}
+	if !release.HasPathScope() && release.Name == "" {
+		return false, latestTag, nil
+	}
+	version, err := declaredReleaseVersion(ctx, uc.GitRepo, nextVer)
+	if err != nil {
+		return false, latestTag, err
+	}
+	return version.Tag(release.TagPrefix) != latestTag, latestTag, nil
 }

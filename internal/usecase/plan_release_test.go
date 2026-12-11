@@ -60,7 +60,7 @@ func TestPlanReleaseUseCase_Execute(t *testing.T) {
 			previousTag:    "v0.3.0-beta.0",
 		}
 		uc := NewPlanReleaseUseCase(repo)
-		plan, err := uc.Execute(t.Context(), PlanReleaseInput{
+		plan, err := uc.Execute(testUseCaseContext(t), PlanReleaseInput{
 			Ref:     "refs/heads/main",
 			Version: "0.3.0-beta.1",
 			Channel: domain.ReleaseChannelBeta,
@@ -82,7 +82,7 @@ func TestPlanReleaseUseCase_Execute(t *testing.T) {
 			previousTag:    "v0.3.0-beta.38",
 		}
 		uc := NewPlanReleaseUseCase(repo)
-		plan, err := uc.Execute(t.Context(), PlanReleaseInput{
+		plan, err := uc.Execute(testUseCaseContext(t), PlanReleaseInput{
 			Ref:     "main",
 			Version: "0.4.0",
 			Channel: domain.ReleaseChannelStable,
@@ -102,7 +102,7 @@ func TestPlanReleaseUseCase_Execute(t *testing.T) {
 			headCommit:     "bbbbbbbb",
 		}
 		uc := NewPlanReleaseUseCase(repo)
-		plan, err := uc.Execute(t.Context(), PlanReleaseInput{
+		plan, err := uc.Execute(testUseCaseContext(t), PlanReleaseInput{
 			Ref:     "legacy/v0.2",
 			Version: "0.2.16",
 			Channel: domain.ReleaseChannelLegacy,
@@ -122,7 +122,7 @@ func TestPlanReleaseUseCase_Execute(t *testing.T) {
 			tagAnnotated:   true,
 		}
 		uc := NewPlanReleaseUseCase(repo)
-		plan, err := uc.Execute(t.Context(), PlanReleaseInput{
+		plan, err := uc.Execute(testUseCaseContext(t), PlanReleaseInput{
 			Ref:     "main",
 			Version: "0.3.0",
 			Channel: domain.ReleaseChannelStable,
@@ -142,7 +142,7 @@ func TestPlanReleaseUseCase_Execute(t *testing.T) {
 			previousTag:    "v0.2.15",
 		}
 		uc := NewPlanReleaseUseCase(repo)
-		plan, err := uc.Execute(t.Context(), PlanReleaseInput{
+		plan, err := uc.Execute(testUseCaseContext(t), PlanReleaseInput{
 			Ref:              "main",
 			Version:          "0.3.0",
 			Channel:          domain.ReleaseChannelStable,
@@ -180,7 +180,7 @@ func TestPlanReleaseUseCase_Execute(t *testing.T) {
 				tagAnnotated:   test.tagAnnotated,
 			}
 			uc := NewPlanReleaseUseCase(repo)
-			plan, err := uc.Execute(t.Context(), PlanReleaseInput{
+			plan, err := uc.Execute(testUseCaseContext(t), PlanReleaseInput{
 				Ref:              "main",
 				Version:          "0.3.0",
 				Channel:          domain.ReleaseChannelStable,
@@ -197,7 +197,7 @@ func TestPlanReleaseUseCase_Execute(t *testing.T) {
 
 		repo := &releasePlanGitRepositoryStub{resolveErr: errors.New("revision unavailable")}
 		uc := NewPlanReleaseUseCase(repo)
-		plan, err := uc.Execute(t.Context(), PlanReleaseInput{
+		plan, err := uc.Execute(testUseCaseContext(t), PlanReleaseInput{
 			Ref:     "main",
 			Version: "0.3.0",
 			Channel: domain.ReleaseChannelStable,
@@ -215,7 +215,7 @@ func TestPlanReleaseUseCase_Execute(t *testing.T) {
 			headErr:        errors.New("HEAD unavailable"),
 		}
 		uc := NewPlanReleaseUseCase(repo)
-		plan, err := uc.Execute(t.Context(), PlanReleaseInput{
+		plan, err := uc.Execute(testUseCaseContext(t), PlanReleaseInput{
 			Ref:     "main",
 			Version: "0.3.0",
 			Channel: domain.ReleaseChannelStable,
@@ -234,7 +234,7 @@ func TestPlanReleaseUseCase_Execute(t *testing.T) {
 			tagErr:         errors.New("origin unavailable"),
 		}
 		uc := NewPlanReleaseUseCase(repo)
-		plan, err := uc.Execute(t.Context(), PlanReleaseInput{
+		plan, err := uc.Execute(testUseCaseContext(t), PlanReleaseInput{
 			Ref:     "main",
 			Version: "0.3.0",
 			Channel: domain.ReleaseChannelStable,
@@ -254,7 +254,7 @@ func TestPlanReleaseUseCase_Execute(t *testing.T) {
 			previousTagErr: errors.New("history unavailable"),
 		}
 		uc := NewPlanReleaseUseCase(repo)
-		plan, err := uc.Execute(t.Context(), PlanReleaseInput{
+		plan, err := uc.Execute(testUseCaseContext(t), PlanReleaseInput{
 			Ref:     "main",
 			Version: "0.3.0-beta.1",
 			Channel: domain.ReleaseChannelBeta,

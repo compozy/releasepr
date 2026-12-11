@@ -4,9 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/compozy/releasepr/internal/config"
 
 	"github.com/compozy/releasepr/internal/domain"
 	"github.com/compozy/releasepr/internal/logger"
@@ -87,6 +90,11 @@ func (o *PRReleaseOrchestrator) logStatus(ctx context.Context, ciOutput bool, me
 
 // Execute runs the complete PR release workflow.
 func (o *PRReleaseOrchestrator) Execute(ctx context.Context, cfg PRReleaseConfig) error {
+	if name := config.FromContext(ctx).Release().Name; name != "" {
+		scoped := *o
+		scoped.stateRepo = repository.NewJSONStateRepository(o.fsRepo, filepath.Join(".release-state", name))
+		o = &scoped
+	}
 	// Handle rollback operation
 	if cfg.Rollback {
 		return o.performRollback(ctx, cfg.SessionID)
@@ -144,7 +152,7 @@ func (o *PRReleaseOrchestrator) prepareRelease(
 		return "", "", fmt.Errorf("failed to calculate version: %w", err)
 	}
 	// Validate version format
-	if err := ValidateVersion(version); err != nil {
+	if err := ValidateVersion(config.FromContext(ctx).Release().VersionNumber(version)); err != nil {
 		return "", "", fmt.Errorf("invalid version: %w", err)
 	}
 	skip, err := o.releaseAlreadyMerged(ctx, version)
@@ -229,6 +237,30 @@ func (o *PRReleaseOrchestrator) updateAndCreatePR(
 	return nil
 }
 
+// PreviewContext prepares context outputs in the current checkout without making a release branch.
+func (o *PRReleaseOrchestrator) PreviewContext(ctx context.Context, ciOutput bool) error {
+	changed, previous, err := o.checkChanges(ctx)
+	if err != nil {
+		return err
+	}
+	if !changed {
+		o.logStatus(ctx, ciOutput, "No changes detected since last release")
+		return nil
+	}
+	version, err := o.calculateVersion(ctx, previous)
+	if err != nil {
+		return err
+	}
+	if _, err := o.generateChangelog(ctx, version); err != nil {
+		return err
+	}
+	if _, err := o.runReleaseArtifactCommands(ctx, version, "release/"+version, previous); err != nil {
+		return err
+	}
+	o.logStatus(ctx, ciOutput, "Prepared release preview for "+version)
+	return nil
+}
+
 func (o *PRReleaseOrchestrator) checkChanges(ctx context.Context) (bool, string, error) {
 	uc := &usecase.CheckChangesUseCase{
 		GitRepo:  o.gitRepo,
@@ -246,7 +278,7 @@ func (o *PRReleaseOrchestrator) calculateVersion(ctx context.Context, _ string) 
 	if err != nil {
 		return "", err
 	}
-	return version.String(), nil
+	return version.Tag(config.FromContext(ctx).Release().TagPrefix), nil
 }
 
 func (o *PRReleaseOrchestrator) createReleaseBranch(ctx context.Context, branchName string) error {
@@ -256,9 +288,12 @@ func (o *PRReleaseOrchestrator) createReleaseBranch(ctx context.Context, branchN
 	return uc.Execute(ctx, branchName)
 }
 
-func (o *PRReleaseOrchestrator) updatePackageVersions(_ context.Context, version string) error {
+func (o *PRReleaseOrchestrator) updatePackageVersions(ctx context.Context, version string) error {
+	if config.FromContext(ctx).Release().Name != "" {
+		return nil
+	}
 	// Update root package.json version (tools/ update removed)
-	versionWithoutV := strings.TrimPrefix(version, "v")
+	versionWithoutV := config.FromContext(ctx).Release().VersionNumber(version)
 	// Try to update package.json via fsRepo when present; skip silently if absent
 	exists, err := afero.Exists(o.fsRepo, packageManifestPath)
 	if err != nil {
@@ -297,27 +332,33 @@ func (o *PRReleaseOrchestrator) generateChangelog(
 	if err != nil {
 		return nil, err
 	}
+	release := config.FromContext(ctx).Release()
 	fullChangelog, err := o.cliffSvc.GenerateFullChangelog(ctx, version)
 	if err != nil {
 		return nil, fmt.Errorf("failed to build complete changelog: %w", err)
 	}
 	if err := afero.WriteFile(
 		o.fsRepo,
-		changelogFilePath,
+		release.Changelog,
 		[]byte(fullChangelog),
 		FilePermissionsReadWrite,
 	); err != nil {
 		return nil, fmt.Errorf("failed to write changelog: %w", err)
 	}
-	previousReleaseNotes, err := readOptionalFile(o.fsRepo, ReleaseNotesOutputFile)
+	previousReleaseNotes, err := readOptionalFile(o.fsRepo, release.ReleaseNotes)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read existing release notes: %w", err)
 	}
 	releaseBodyDocument := domain.BuildReleaseBody(changelog, releaseNotes)
-	releaseNotesDocument := buildHistoricalReleaseNotesDocument(version, releaseBodyDocument, previousReleaseNotes)
+	releaseNotesDocument := buildHistoricalReleaseNotesDocument(
+		release.TagPrefix,
+		version,
+		releaseBodyDocument,
+		previousReleaseNotes,
+	)
 	if err := afero.WriteFile(
 		o.fsRepo,
-		ReleaseBodyOutputFile,
+		release.ReleaseBody,
 		[]byte(releaseBodyDocument),
 		FilePermissionsReadWrite,
 	); err != nil {
@@ -325,7 +366,7 @@ func (o *PRReleaseOrchestrator) generateChangelog(
 	}
 	if err := afero.WriteFile(
 		o.fsRepo,
-		ReleaseNotesOutputFile,
+		release.ReleaseNotes,
 		[]byte(releaseNotesDocument),
 		FilePermissionsReadWrite,
 	); err != nil {
@@ -337,6 +378,14 @@ func (o *PRReleaseOrchestrator) generateChangelog(
 	}, nil
 }
 
+func generatedReleaseFiles(release *config.ReleaseContext) []string {
+	files := []string{release.Changelog, release.ReleaseBody, release.ReleaseNotes}
+	if release.Name == "" {
+		files = append(files, packageManifestPath, packageLockFilePath)
+	}
+	return files
+}
+
 func (o *PRReleaseOrchestrator) commitChanges(ctx context.Context, version string, extraAddPatterns []string) error {
 	// Configure git
 	user := "github-actions[bot]"
@@ -345,19 +394,13 @@ func (o *PRReleaseOrchestrator) commitChanges(ctx context.Context, version strin
 		return fmt.Errorf("failed to configure git user: %w", err)
 	}
 	// Add files
-	filesToAdd := []string{
-		changelogFilePath,
-		ReleaseBodyOutputFile,
-		ReleaseNotesOutputFile,
-		packageManifestPath,
-		packageLockFilePath,
-	}
-	gitKeepExists, err := afero.Exists(o.fsRepo, ReleaseNotesGitKeepPath)
+	filesToAdd := generatedReleaseFiles(config.FromContext(ctx).Release())
+	gitKeepExists, err := afero.Exists(o.fsRepo, config.FromContext(ctx).Release().GitKeepPath())
 	if err != nil {
 		return fmt.Errorf("failed to inspect release notes gitkeep: %w", err)
 	}
 	if gitKeepExists {
-		filesToAdd = append(filesToAdd, ReleaseNotesGitKeepPath)
+		filesToAdd = append(filesToAdd, config.FromContext(ctx).Release().GitKeepPath())
 	}
 	filesToAdd = appendUniqueReleaseFiles(filesToAdd, extraAddPatterns)
 	for _, pattern := range filesToAdd {
@@ -379,7 +422,15 @@ func (o *PRReleaseOrchestrator) archiveReleaseNotes(
 		FSRepo:  o.fsRepo,
 		GitRepo: o.gitRepo,
 	}
-	return uc.Execute(ctx, version)
+	release := config.FromContext(ctx).Release()
+	if release.Name == "" {
+		return uc.Execute(ctx, version)
+	}
+	core, err := release.TagPrefix.CoreReleaseTag(version)
+	if err != nil {
+		return nil, err
+	}
+	return uc.Execute(ctx, core)
 }
 
 func readOptionalFile(fsRepo repository.FileSystemRepository, path string) (string, error) {
@@ -397,9 +448,12 @@ func readOptionalFile(fsRepo repository.FileSystemRepository, path string) (stri
 	return string(data), nil
 }
 
-func buildHistoricalReleaseNotesDocument(version, currentBody, previousDocument string) string {
+func buildHistoricalReleaseNotesDocument(
+	prefix domain.TagPrefix,
+	version, currentBody, previousDocument string,
+) string {
 	current := strings.TrimSpace(currentBody)
-	previous := removeReleaseNotesVersionSection(previousDocument, version)
+	previous := removeReleaseNotesVersionSection(prefix, previousDocument, version)
 	if current == "" {
 		return previous
 	}
@@ -409,8 +463,8 @@ func buildHistoricalReleaseNotesDocument(version, currentBody, previousDocument 
 	return current + "\n\n" + previous
 }
 
-func removeReleaseNotesVersionSection(document, version string) string {
-	targetVersion := normalizeReleaseVersion(version)
+func removeReleaseNotesVersionSection(prefix domain.TagPrefix, document, version string) string {
+	targetVersion := strings.TrimPrefix(strings.TrimSpace(version), string(prefix))
 	if targetVersion == "" {
 		return strings.TrimSpace(document)
 	}
@@ -420,7 +474,7 @@ func removeReleaseNotesVersionSection(document, version string) string {
 	for _, line := range lines {
 		trimmed := strings.TrimSpace(line)
 		if strings.HasPrefix(trimmed, "## ") {
-			skipping = normalizeReleaseVersion(headingVersion(trimmed)) == targetVersion
+			skipping = strings.TrimPrefix(headingVersion(trimmed), string(prefix)) == targetVersion
 			if skipping {
 				continue
 			}
@@ -441,16 +495,12 @@ func headingVersion(heading string) string {
 	return fields[0]
 }
 
-func normalizeReleaseVersion(version string) string {
-	return strings.TrimPrefix(strings.TrimSpace(version), "v")
-}
-
 func (o *PRReleaseOrchestrator) createPullRequest(
 	ctx context.Context,
 	version, changelog, releaseNotes, branchName string,
 ) error {
 	// Create domain version object
-	ver, err := domain.NewVersion(version)
+	ver, err := domain.NewVersion(config.FromContext(ctx).Release().VersionNumber(version))
 	if err != nil {
 		return fmt.Errorf("failed to parse version: %w", err)
 	}
@@ -466,10 +516,18 @@ func (o *PRReleaseOrchestrator) createPullRequest(
 		return fmt.Errorf("failed to prepare PR body: %w", err)
 	}
 	title := releasePullRequestTitle(version)
-	labels := []string{releasePRLabelPending, releasePRLabelAutomated}
+	labels := []string{
+		config.FromContext(ctx).Release().Label(releasePRLabelPending),
+		config.FromContext(ctx).Release().Label(releasePRLabelAutomated),
+	}
 	return retryOperation(ctx, func(retryCtx context.Context) error {
 		return o.githubRepo.CreateOrUpdatePR(retryCtx, branchName, "main", title, body, labels)
 	})
+}
+
+func releaseLabels(ctx context.Context) []string {
+	release := config.FromContext(ctx).Release()
+	return []string{release.Label(releasePRLabelPending), release.Label(releasePRLabelAutomated)}
 }
 
 func releasePullRequestTitle(version string) string {
@@ -621,7 +679,7 @@ func (o *PRReleaseOrchestrator) addCalculateVersionStep(
 				o.logger(ctx).Error("Failed to calculate version", zap.Error(err))
 				return nil, fmt.Errorf("failed to calculate version: %w", err)
 			}
-			if err := ValidateVersion(wctx.version); err != nil {
+			if err := ValidateVersion(config.FromContext(ctx).Release().VersionNumber(wctx.version)); err != nil {
 				o.logger(ctx).Error("Invalid version", zap.String("version", wctx.version), zap.Error(err))
 				return nil, fmt.Errorf("invalid version: %w", err)
 			}
@@ -822,13 +880,7 @@ func (o *PRReleaseOrchestrator) addPrepareReleaseArtifactsStep(
 			wctx.releaseNotes = artifacts.releaseNotes
 			wctx.releaseArtifactAddPatterns = artifactResult.addPatterns
 			o.logger(ctx).Info("Release artifacts prepared successfully", zap.String("version", wctx.version))
-			modifiedFiles := []string{
-				packageManifestPath,
-				packageLockFilePath,
-				changelogFilePath,
-				ReleaseBodyOutputFile,
-				ReleaseNotesOutputFile,
-			}
+			modifiedFiles := generatedReleaseFiles(config.FromContext(ctx).Release())
 			modifiedFiles = append(modifiedFiles, artifactResult.modifiedFiles...)
 			return map[string]any{
 				"modified_files": modifiedFiles,
@@ -968,7 +1020,7 @@ func (o *PRReleaseOrchestrator) addCreatePRStep(
 			}
 			o.logger(ctx).Info("Preparing pull request", zap.String("version", wctx.version))
 			changelog := wctx.changelog
-			ver, err := domain.NewVersion(wctx.version)
+			ver, err := domain.NewVersion(config.FromContext(ctx).Release().VersionNumber(wctx.version))
 			if err != nil {
 				o.logger(ctx).Error("Failed to parse version", zap.String("version", wctx.version), zap.Error(err))
 				return nil, fmt.Errorf("failed to parse version: %w", err)
@@ -985,7 +1037,10 @@ func (o *PRReleaseOrchestrator) addCreatePRStep(
 				return nil, fmt.Errorf("failed to prepare PR body: %w", err)
 			}
 			title := releasePullRequestTitle(wctx.version)
-			labels := []string{releasePRLabelPending, releasePRLabelAutomated}
+			labels := []string{
+				config.FromContext(ctx).Release().Label(releasePRLabelPending),
+				config.FromContext(ctx).Release().Label(releasePRLabelAutomated),
+			}
 			o.logger(ctx).Info("Creating or updating pull request",
 				zap.String("branch", wctx.branchName),
 				zap.String("base", "main"),

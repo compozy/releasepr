@@ -13,10 +13,6 @@ const (
 		"including code blocks. -->"
 )
 
-func releaseNotesArchiveDir(version string) string {
-	return filepath.Join(releaseNotesDir, releaseNotesArchiveDirName, version)
-}
-
-func releaseNotesGitKeepPath() string {
-	return filepath.Join(releaseNotesDir, releaseNotesGitKeepFile)
+func releaseNotesArchiveDir(dir, version string) string {
+	return filepath.Join(dir, releaseNotesArchiveDirName, version)
 }

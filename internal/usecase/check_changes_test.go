@@ -78,7 +78,7 @@ func TestCheckChangesUseCase_Execute(t *testing.T) {
 			GitRepo:  gitRepo,
 			CliffSvc: cliffSvc,
 		}
-		ctx := t.Context()
+		ctx := testUseCaseContext(t)
 		nextVer, _ := domain.NewVersion("v1.1.0")
 		gitRepo.On("LatestTag", ctx).Return("v1.0.0", nil)
 		gitRepo.On("CommitsSinceTag", ctx, "v1.0.0").Return(5, nil)
@@ -97,7 +97,7 @@ func TestCheckChangesUseCase_Execute(t *testing.T) {
 			GitRepo:  gitRepo,
 			CliffSvc: cliffSvc,
 		}
-		ctx := t.Context()
+		ctx := testUseCaseContext(t)
 		gitRepo.On("LatestTag", ctx).Return("v1.0.0", nil)
 		gitRepo.On("CommitsSinceTag", ctx, "v1.0.0").Return(0, nil)
 		hasChanges, latestTag, err := uc.Execute(ctx)
@@ -114,7 +114,7 @@ func TestCheckChangesUseCase_Execute(t *testing.T) {
 			GitRepo:  gitRepo,
 			CliffSvc: cliffSvc,
 		}
-		ctx := t.Context()
+		ctx := testUseCaseContext(t)
 		gitRepo.On("LatestTag", ctx).Return("", nil)
 		hasChanges, latestTag, err := uc.Execute(ctx)
 		require.NoError(t, err)
@@ -130,7 +130,7 @@ func TestCheckChangesUseCase_Execute(t *testing.T) {
 			GitRepo:  gitRepo,
 			CliffSvc: cliffSvc,
 		}
-		ctx := t.Context()
+		ctx := testUseCaseContext(t)
 		expectedErr := errors.New("git error")
 		gitRepo.On("LatestTag", ctx).Return("", expectedErr)
 		hasChanges, latestTag, err := uc.Execute(ctx)
@@ -148,7 +148,7 @@ func TestCheckChangesUseCase_Execute(t *testing.T) {
 			GitRepo:  gitRepo,
 			CliffSvc: cliffSvc,
 		}
-		ctx := t.Context()
+		ctx := testUseCaseContext(t)
 		gitRepo.On("LatestTag", ctx).Return("v1.0.0", nil)
 		expectedErr := errors.New("commit count error")
 		gitRepo.On("CommitsSinceTag", ctx, "v1.0.0").Return(0, expectedErr)

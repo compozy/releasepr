@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/compozy/releasepr/internal/domain"
+	"github.com/compozy/releasepr/internal/config"
 	"github.com/compozy/releasepr/internal/usecase"
 )
 
@@ -17,7 +17,7 @@ func (o *PRReleaseOrchestrator) renderReleaseNotes(ctx context.Context, version 
 	if err != nil {
 		return "", "", fmt.Errorf("failed to resolve release-note predecessor: %w", err)
 	}
-	gitRange, err := domain.BuildReleaseGitRange(previous, head)
+	gitRange, err := config.FromContext(ctx).Release().TagPrefix.BuildReleaseGitRange(previous, head)
 	if err != nil {
 		return "", "", err
 	}

@@ -1,7 +1,6 @@
 package orchestrator
 
 import (
-	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -34,7 +33,7 @@ func TestDryRunOrchestrator_Execute(t *testing.T) {
 	t.Setenv(envGithubActions, "false")
 
 	t.Run("Should successfully execute dry-run validation", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := testReleaseContext(t)
 		fsRepo := afero.NewMemMapFs()
 		githubRepo := new(mockGithubExtendedRepository)
 		goreleaserSvc := new(mockGoReleaserService)
@@ -61,7 +60,7 @@ func TestDryRunOrchestrator_Execute(t *testing.T) {
 	})
 
 	t.Run("Should fail when GoReleaser dry-run fails", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := testReleaseContext(t)
 		fsRepo := afero.NewMemMapFs()
 		githubRepo := new(mockGithubExtendedRepository)
 		goreleaserSvc := new(mockGoReleaserService)
@@ -73,7 +72,7 @@ func TestDryRunOrchestrator_Execute(t *testing.T) {
 	})
 
 	t.Run("Should not infer a version from the branch name", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := testReleaseContext(t)
 		fsRepo := afero.NewMemMapFs()
 		githubRepo := new(mockGithubExtendedRepository)
 		goreleaserSvc := new(mockGoReleaserService)
@@ -85,7 +84,7 @@ func TestDryRunOrchestrator_Execute(t *testing.T) {
 	})
 
 	t.Run("Should handle invalid metadata.json gracefully", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := testReleaseContext(t)
 		fsRepo := afero.NewMemMapFs()
 		// no tools directory required
 		githubRepo := new(mockGithubExtendedRepository)
@@ -105,7 +104,7 @@ func TestDryRunOrchestrator_Execute(t *testing.T) {
 	})
 
 	t.Run("Should post comment to PR when in CI with issue number", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := testReleaseContext(t)
 		fsRepo := afero.NewMemMapFs()
 		// no tools directory required
 		githubRepo := new(mockGithubExtendedRepository)

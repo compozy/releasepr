@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/compozy/releasepr/internal/config"
+
 	"github.com/compozy/releasepr/internal/domain"
 )
 
@@ -51,7 +53,8 @@ func (uc *PlanReleaseUseCase) Execute(ctx context.Context, input PlanReleaseInpu
 			headCommit,
 		)
 	}
-	candidate, err := domain.NewReleasePlan(input.Ref, resolvedCommit, input.Version, "", input.Channel)
+	prefix := config.FromContext(ctx).Release().TagPrefix
+	candidate, err := prefix.NewReleasePlan(input.Ref, resolvedCommit, input.Version, "", input.Channel)
 	if err != nil {
 		return nil, err
 	}
@@ -72,7 +75,7 @@ func (uc *PlanReleaseUseCase) Execute(ctx context.Context, input PlanReleaseInpu
 	if err != nil {
 		return nil, fmt.Errorf("failed to resolve previous release tag: %w", err)
 	}
-	return domain.NewReleasePlan(input.Ref, resolvedCommit, input.Version, previousTag, input.Channel)
+	return prefix.NewReleasePlan(input.Ref, resolvedCommit, input.Version, previousTag, input.Channel)
 }
 
 func validateExistingReleaseTag(tag, releaseCommit, tagCommit string, annotated, allowExisting bool) error {

@@ -6,11 +6,14 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"time"
 
+	"github.com/compozy/releasepr/internal/config"
+
 	"github.com/go-git/go-git/v5"
-	"github.com/go-git/go-git/v5/config"
+	gitconfig "github.com/go-git/go-git/v5/config"
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/object"
 	"github.com/go-git/go-git/v5/plumbing/storer"
@@ -66,8 +69,8 @@ func (r *gitRepository) LatestTag(ctx context.Context) (string, error) {
 		defer cancel()
 		//nolint:errcheck // We intentionally ignore the error as local tags are sufficient
 		_ = remote.FetchContext(fetchCtx, &git.FetchOptions{
-			RefSpecs: []config.RefSpec{
-				config.RefSpec("+refs/tags/*:refs/tags/*"),
+			RefSpecs: []gitconfig.RefSpec{
+				gitconfig.RefSpec("+refs/tags/*:refs/tags/*"),
 			},
 			Auth: r.getAuth(),
 		})
@@ -76,9 +79,13 @@ func (r *gitRepository) LatestTag(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("failed to get tags: %w", err)
 	}
+	prefix := config.FromContext(ctx).Release().TagPrefix
 	var latestTag string
 	var latestCommitTime time.Time
 	if err := tagRefs.ForEach(func(ref *plumbing.Reference) error {
+		if _, parseErr := prefix.ParseTag(ref.Name().Short(), "release"); parseErr != nil {
+			return nil
+		}
 		// Try to get the commit directly first (lightweight tag)
 		commit, err := r.repo.CommitObject(ref.Hash())
 		if err != nil {
@@ -118,8 +125,8 @@ func (r *gitRepository) fetchTagIfNeeded(ctx context.Context, tag string) (*plum
 	fetchCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	if err := remote.FetchContext(fetchCtx, &git.FetchOptions{
-		RefSpecs: []config.RefSpec{
-			config.RefSpec("+refs/tags/*:refs/tags/*"),
+		RefSpecs: []gitconfig.RefSpec{
+			gitconfig.RefSpec("+refs/tags/*:refs/tags/*"),
 		},
 		Auth: r.getAuth(),
 	}); err != nil && err != git.NoErrAlreadyUpToDate {
@@ -178,6 +185,19 @@ func (r *gitRepository) countCommitsSince(tagCommitHash plumbing.Hash) (int, err
 
 // CommitsSinceTag returns the number of commits since the given tag.
 func (r *gitRepository) CommitsSinceTag(ctx context.Context, tag string) (int, error) {
+	release := config.FromContext(ctx).Release()
+	if release.HasPathScope() {
+		revision := "HEAD"
+		if tag != "" {
+			revision = tag + "..HEAD"
+		}
+		args := append([]string{"rev-list", "--count", revision, "--"}, release.GitPaths()...)
+		output, err := r.runReadOnlyGit(ctx, args...)
+		if err != nil {
+			return 0, err
+		}
+		return strconv.Atoi(strings.TrimSpace(output))
+	}
 	tagRef, err := r.fetchTagIfNeeded(ctx, tag)
 	if err != nil {
 		return 0, err
@@ -402,10 +422,10 @@ func (r *gitRepository) DeleteBranch(_ context.Context, name string) error {
 func (r *gitRepository) DeleteRemoteBranch(ctx context.Context, name string) error {
 	deleteCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
-	refSpec := config.RefSpec(":refs/heads/" + name)
+	refSpec := gitconfig.RefSpec(":refs/heads/" + name)
 	err := r.repo.PushContext(deleteCtx, &git.PushOptions{
 		RemoteName: gitOriginRemoteName,
-		RefSpecs:   []config.RefSpec{refSpec},
+		RefSpecs:   []gitconfig.RefSpec{refSpec},
 		Auth:       r.getAuth(),
 	})
 	if err != nil && err != git.NoErrAlreadyUpToDate {

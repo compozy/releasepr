@@ -12,7 +12,7 @@ import (
 func TestCollectReleaseNotesUseCase_Execute(t *testing.T) {
 	t.Run("Should render notes in type order and preserve markdown bodies", func(t *testing.T) {
 		fsRepo := afero.NewMemMapFs()
-		require.NoError(t, fsRepo.MkdirAll(releaseNotesArchiveDir("v0.1.0"), 0755))
+		require.NoError(t, fsRepo.MkdirAll(releaseNotesArchiveDir(releaseNotesDir, "v0.1.0"), 0755))
 		require.NoError(t, afero.WriteFile(fsRepo, ".release-notes/z-highlight.md", []byte(`---
 title: Performance improvements
 type: highlight
@@ -47,7 +47,7 @@ Archived note.
 		uc := &CollectReleaseNotesUseCase{
 			FSRepo: fsRepo,
 		}
-		collection, err := uc.Execute(t.Context(), "v0.2.0")
+		collection, err := uc.Execute(testUseCaseContext(t), "v0.2.0")
 		require.NoError(t, err)
 		require.Len(t, collection.Notes, 3)
 		rendered := collection.RenderMarkdown()
@@ -66,7 +66,7 @@ Archived note.
 	})
 	t.Run("Should include archived notes for the requested version on rerun", func(t *testing.T) {
 		fsRepo := afero.NewMemMapFs()
-		require.NoError(t, fsRepo.MkdirAll(releaseNotesArchiveDir("v1.2.3"), 0755))
+		require.NoError(t, fsRepo.MkdirAll(releaseNotesArchiveDir(releaseNotesDir, "v1.2.3"), 0755))
 		require.NoError(t, afero.WriteFile(fsRepo, ".release-notes/archive/v1.2.3/a-fix.md", []byte(`---
 title: Fixed release branch rerun
 type: fix
@@ -77,7 +77,7 @@ The archived note still belongs to this release.
 		uc := &CollectReleaseNotesUseCase{
 			FSRepo: fsRepo,
 		}
-		collection, err := uc.Execute(t.Context(), "v1.2.3")
+		collection, err := uc.Execute(testUseCaseContext(t), "v1.2.3")
 		require.NoError(t, err)
 		require.Len(t, collection.Notes, 1)
 		assert.Equal(t, "Fixed release branch rerun", collection.Notes[0].Title)
@@ -102,7 +102,7 @@ The worker now waits for readiness.
 		uc := &CollectReleaseNotesUseCase{
 			FSRepo: fsRepo,
 		}
-		collection, err := uc.Execute(t.Context(), "")
+		collection, err := uc.Execute(testUseCaseContext(t), "")
 		require.NoError(t, err)
 		require.Len(t, collection.Notes, 1)
 		assert.Len(t, collection.Warnings, 2)
@@ -112,7 +112,7 @@ The worker now waits for readiness.
 		uc := &CollectReleaseNotesUseCase{
 			FSRepo: afero.NewMemMapFs(),
 		}
-		collection, err := uc.Execute(t.Context(), "")
+		collection, err := uc.Execute(testUseCaseContext(t), "")
 		require.NoError(t, err)
 		assert.Empty(t, collection.Notes)
 		assert.Empty(t, collection.RenderMarkdown())

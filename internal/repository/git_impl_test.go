@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	releaseconfig "github.com/compozy/releasepr/internal/config"
+
 	"github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/config"
 	"github.com/go-git/go-git/v5/plumbing"
@@ -86,7 +88,7 @@ func TestGitRepository_LatestTag(t *testing.T) {
 		})
 		require.NoError(t, err)
 		gitRepo := &gitRepository{repo: repo}
-		tag, err := gitRepo.LatestTag(context.Background())
+		tag, err := gitRepo.LatestTag(testGitContext(t))
 		assert.NoError(t, err)
 		assert.Equal(t, "v1.0.0", tag)
 	})
@@ -97,7 +99,7 @@ func TestGitRepository_LatestTag(t *testing.T) {
 		require.NoError(t, err)
 		defer os.Chdir(oldPwd)
 		gitRepo := &gitRepository{repo: repo}
-		tag, err := gitRepo.LatestTag(context.Background())
+		tag, err := gitRepo.LatestTag(testGitContext(t))
 		assert.NoError(t, err)
 		assert.Equal(t, "", tag)
 	})
@@ -271,6 +273,28 @@ func TestGitRepository_ResolveRevision(t *testing.T) {
 }
 
 func TestGitRepository_PreviousReleaseTag(t *testing.T) {
+	t.Run("Should isolate latest and predecessor tags for releases on the same commit", func(t *testing.T) {
+		_, repo := setupTestRepo(t)
+		head, err := repo.Head()
+		require.NoError(t, err)
+		for _, tag := range []string{"v0.2.1", "ui-v0.1.13", "sdk/go/v0.8.6"} {
+			_, err = repo.CreateTag(tag, head.Hash(), nil)
+			require.NoError(t, err)
+		}
+		cfg := releaseconfig.DefaultConfig()
+		cfg.Contexts = map[string]releaseconfig.ReleaseContext{"ui": {TagPrefix: "ui-v"}}
+		for name, want := range map[string]string{"": "v0.2.1", "ui": "ui-v0.1.13"} {
+			require.NoError(t, cfg.SelectReleaseContext(name))
+			ctx := releaseconfig.IntoContext(t.Context(), cfg)
+			gitRepo := &gitRepository{repo: repo}
+			got, err := gitRepo.LatestTag(ctx)
+			require.NoError(t, err)
+			assert.Equal(t, want, got)
+			got, err = gitRepo.PreviousReleaseTag(ctx, head.Hash().String(), "")
+			require.NoError(t, err)
+			assert.Equal(t, want, got)
+		}
+	})
 	t.Run("Should ignore tags descending from the planned release", func(t *testing.T) {
 		dir, repo := setupTestRepo(t)
 		wt, err := repo.Worktree()
@@ -284,7 +308,7 @@ func TestGitRepository_PreviousReleaseTag(t *testing.T) {
 		_, err = repo.CreateTag("v1.0.2", future, nil)
 		require.NoError(t, err)
 		gitRepo := &gitRepository{repo: repo}
-		tag, err := gitRepo.PreviousReleaseTag(t.Context(), target.String(), "v1.0.1")
+		tag, err := gitRepo.PreviousReleaseTag(testGitContext(t), target.String(), "v1.0.1")
 		require.NoError(t, err)
 		assert.Equal(t, "v1.0.0", tag)
 	})
@@ -303,7 +327,7 @@ func TestGitRepository_PreviousReleaseTag(t *testing.T) {
 		_, err = repo.CreateTag("v1.1.0-beta.1", bridge, nil)
 		require.NoError(t, err)
 		gitRepo := &gitRepository{repo: repo}
-		tag, err := gitRepo.PreviousReleaseTag(t.Context(), target.String(), "v1.1.0")
+		tag, err := gitRepo.PreviousReleaseTag(testGitContext(t), target.String(), "v1.1.0")
 		require.NoError(t, err)
 		assert.Equal(t, "v1.1.0-beta.1", tag)
 	})
@@ -324,16 +348,16 @@ func TestGitRepository_PreviousReleaseTag(t *testing.T) {
 		require.NoError(t, err)
 		target := commitFixtureWithParents(t, dir, wt, "stable", "fix: smoke channel", base)
 		gitRepo := &gitRepository{repo: repo}
-		tag, err := gitRepo.PreviousReleaseTag(t.Context(), target.String(), "v0.4.0")
+		tag, err := gitRepo.PreviousReleaseTag(testGitContext(t), target.String(), "v0.4.0")
 		require.NoError(t, err)
 		assert.Equal(t, "v0.3.0-beta.39", tag)
-		tag, err = gitRepo.PreviousReleaseTag(t.Context(), target.String(), "v0.3.0-beta.39")
+		tag, err = gitRepo.PreviousReleaseTag(testGitContext(t), target.String(), "v0.3.0-beta.39")
 		require.NoError(t, err)
 		assert.Equal(t, "v0.3.0-beta.38", tag)
 		_, err = repo.CreateTag("v0.4.0", target, nil)
 		require.NoError(t, err)
 		after := commitFixtureWithParents(t, dir, wt, "after", "fix: after stable", target)
-		tag, err = gitRepo.PreviousReleaseTag(t.Context(), after.String(), "")
+		tag, err = gitRepo.PreviousReleaseTag(testGitContext(t), after.String(), "")
 		require.NoError(t, err)
 		assert.Equal(t, "v0.4.0", tag)
 	})
@@ -364,7 +388,7 @@ func TestGitRepository_PreviousReleaseTag(t *testing.T) {
 		_, err = repo.CreateTag("vpreview", targetCommit, nil)
 		require.NoError(t, err)
 		gitRepo := &gitRepository{repo: repo}
-		tag, err := gitRepo.PreviousReleaseTag(t.Context(), targetCommit.String(), "")
+		tag, err := gitRepo.PreviousReleaseTag(testGitContext(t), targetCommit.String(), "")
 		require.NoError(t, err)
 		assert.Equal(t, "v1.1.0-beta.1", tag)
 	})
@@ -374,7 +398,7 @@ func TestGitRepository_PreviousReleaseTag(t *testing.T) {
 		head, err := repo.Head()
 		require.NoError(t, err)
 		gitRepo := &gitRepository{repo: repo}
-		tag, err := gitRepo.PreviousReleaseTag(t.Context(), head.Hash().String(), "")
+		tag, err := gitRepo.PreviousReleaseTag(testGitContext(t), head.Hash().String(), "")
 		require.NoError(t, err)
 		assert.Empty(t, tag)
 	})
@@ -391,7 +415,7 @@ func TestGitRepository_PreviousReleaseTag(t *testing.T) {
 		require.NoError(t, err)
 		gitRepo := &gitRepository{repo: repo}
 		tag, err := gitRepo.PreviousReleaseTag(
-			t.Context(),
+			testGitContext(t),
 			target.String(),
 			"v1.0.0-beta.2",
 		)
@@ -424,7 +448,7 @@ func TestGitRepository_PreviousReleaseTag(t *testing.T) {
 		})
 		require.NoError(t, err)
 		gitRepo := &gitRepository{repo: repo}
-		tag, err := gitRepo.PreviousReleaseTag(t.Context(), mergeCommit.String(), "")
+		tag, err := gitRepo.PreviousReleaseTag(testGitContext(t), mergeCommit.String(), "")
 		require.NoError(t, err)
 		assert.Equal(t, "v1.0.0", tag)
 	})
@@ -473,13 +497,13 @@ func TestGitRepository_CommitMessagesSinceStableRelease(t *testing.T) {
 			require.NoError(t, err)
 			afterBeta := commitFixtureWithParents(t, dir, wt, "after beta", "fix: after beta", declared)
 			gitRepo := &gitRepository{repo: repo}
-			messages, err := gitRepo.CommitMessagesSinceStableRelease(t.Context())
+			messages, err := gitRepo.CommitMessagesSinceStableRelease(testGitContext(t))
 			require.NoError(t, err)
 			assert.Equal(t, []string{"fix: after beta", "build: declare\n\nRelease-As: 2.0.0"}, messages)
 			_, err = repo.CreateTag("v2.0.0", afterBeta, nil)
 			require.NoError(t, err)
 			commitFixtureWithParents(t, dir, wt, "next", "fix: next", afterBeta)
-			messages, err = gitRepo.CommitMessagesSinceStableRelease(t.Context())
+			messages, err = gitRepo.CommitMessagesSinceStableRelease(testGitContext(t))
 			require.NoError(t, err)
 			assert.Equal(t, []string{"fix: next"}, messages)
 		},
@@ -487,7 +511,7 @@ func TestGitRepository_CommitMessagesSinceStableRelease(t *testing.T) {
 	t.Run("Should return the whole history when no stable release tag is reachable", func(t *testing.T) {
 		_, repo := setupTestRepo(t)
 		gitRepo := &gitRepository{repo: repo}
-		messages, err := gitRepo.CommitMessagesSinceStableRelease(t.Context())
+		messages, err := gitRepo.CommitMessagesSinceStableRelease(testGitContext(t))
 		require.NoError(t, err)
 		assert.NotEmpty(t, messages)
 	})
@@ -606,7 +630,7 @@ func TestGitRepository_CommitsSinceTag(t *testing.T) {
 		})
 		require.NoError(t, err)
 		gitRepo := &gitRepository{repo: repo}
-		count, err := gitRepo.CommitsSinceTag(context.Background(), "v1.0.0")
+		count, err := gitRepo.CommitsSinceTag(testGitContext(t), "v1.0.0")
 		assert.NoError(t, err)
 		assert.Equal(t, 1, count)
 	})
@@ -617,7 +641,7 @@ func TestGitRepository_CommitsSinceTag(t *testing.T) {
 		require.NoError(t, err)
 		defer os.Chdir(oldPwd)
 		gitRepo := &gitRepository{repo: repo}
-		count, err := gitRepo.CommitsSinceTag(context.Background(), "v999.0.0")
+		count, err := gitRepo.CommitsSinceTag(testGitContext(t), "v999.0.0")
 		assert.Error(t, err)
 		assert.Equal(t, 0, count)
 	})
@@ -690,4 +714,9 @@ func TestGitRepository_BaseHeadMessage(t *testing.T) {
 		require.NoError(t, err)
 		require.Empty(t, message)
 	})
+}
+
+func testGitContext(t *testing.T) context.Context {
+	t.Helper()
+	return releaseconfig.IntoContext(t.Context(), releaseconfig.DefaultConfig())
 }

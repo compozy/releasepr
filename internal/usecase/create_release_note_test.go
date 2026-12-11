@@ -18,7 +18,7 @@ func TestCreateReleaseNoteUseCase_Execute(t *testing.T) {
 				return time.Unix(1713100800, 0)
 			},
 		}
-		path, err := uc.Execute(t.Context(), CreateReleaseNoteInput{
+		path, err := uc.Execute(testUseCaseContext(t), CreateReleaseNoteInput{
 			Title: "Shared layout package",
 			Type:  "feature",
 			Body:  "Supports full markdown.",
@@ -42,7 +42,7 @@ func TestCreateReleaseNoteUseCase_Execute(t *testing.T) {
 			},
 		}
 		title := "Fix: auth flow #123"
-		path, err := uc.Execute(t.Context(), CreateReleaseNoteInput{
+		path, err := uc.Execute(testUseCaseContext(t), CreateReleaseNoteInput{
 			Title: title,
 			Type:  "fix",
 			Body:  "Prevents token reuse.",
@@ -51,7 +51,7 @@ func TestCreateReleaseNoteUseCase_Execute(t *testing.T) {
 		data, readErr := afero.ReadFile(fsRepo, path)
 		require.NoError(t, readErr)
 		assert.Contains(t, string(data), "title:")
-		collection, collectErr := (&CollectReleaseNotesUseCase{FSRepo: fsRepo}).Execute(t.Context(), "")
+		collection, collectErr := (&CollectReleaseNotesUseCase{FSRepo: fsRepo}).Execute(testUseCaseContext(t), "")
 		require.NoError(t, collectErr)
 		require.Len(t, collection.Notes, 1)
 		assert.Equal(t, title, collection.Notes[0].Title)
@@ -64,7 +64,7 @@ func TestCreateReleaseNoteUseCase_Execute(t *testing.T) {
 				return time.Unix(1713100900, 0)
 			},
 		}
-		path, err := uc.Execute(t.Context(), CreateReleaseNoteInput{
+		path, err := uc.Execute(testUseCaseContext(t), CreateReleaseNoteInput{
 			Title: "Auth changes",
 			Type:  "breaking",
 		})
@@ -77,7 +77,7 @@ func TestCreateReleaseNoteUseCase_Execute(t *testing.T) {
 		uc := &CreateReleaseNoteUseCase{
 			FSRepo: afero.NewMemMapFs(),
 		}
-		path, err := uc.Execute(t.Context(), CreateReleaseNoteInput{
+		path, err := uc.Execute(testUseCaseContext(t), CreateReleaseNoteInput{
 			Title: "Auth changes",
 			Type:  "docs",
 		})
@@ -89,7 +89,7 @@ func TestCreateReleaseNoteUseCase_Execute(t *testing.T) {
 		uc := &CreateReleaseNoteUseCase{
 			FSRepo: afero.NewMemMapFs(),
 		}
-		path, err := uc.Execute(t.Context(), CreateReleaseNoteInput{
+		path, err := uc.Execute(testUseCaseContext(t), CreateReleaseNoteInput{
 			Title: "   ",
 			Type:  "feature",
 		})

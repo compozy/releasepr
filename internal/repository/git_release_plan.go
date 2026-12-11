@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Masterminds/semver/v3"
+	"github.com/compozy/releasepr/internal/config"
 	"github.com/go-git/go-git/v5/plumbing"
 )
 
@@ -198,7 +198,8 @@ func (r *gitRepository) CommitMessagesSinceStableRelease(ctx context.Context) ([
 	if previousTag != "" {
 		revision = previousTag + ".." + head
 	}
-	output, err := r.runReadOnlyGit(ctx, "log", "--format=%B%x00", revision)
+	args := append([]string{"log", "--format=%B%x00", revision, "--"}, config.FromContext(ctx).Release().GitPaths()...)
+	output, err := r.runReadOnlyGit(ctx, args...)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read commit messages since %q: %w", previousTag, err)
 	}
@@ -217,7 +218,8 @@ func (r *gitRepository) mergedReleaseTags(
 	excludeTag string,
 	includePrereleases bool,
 ) ([]string, error) {
-	output, err := r.runReadOnlyGit(ctx, "tag", "--merged", commit, "--list", "v*")
+	prefix := config.FromContext(ctx).Release().TagPrefix
+	output, err := r.runReadOnlyGit(ctx, "tag", "--merged", commit, "--list", string(prefix)+"*")
 	if err != nil {
 		return nil, fmt.Errorf("failed to list reachable release tags: %w", err)
 	}
@@ -226,8 +228,8 @@ func (r *gitRepository) mergedReleaseTags(
 		if tag == excludeTag {
 			continue
 		}
-		version, parseErr := semver.StrictNewVersion(strings.TrimPrefix(tag, "v"))
-		if parseErr != nil || !strings.HasPrefix(tag, "v") {
+		version, parseErr := prefix.ParseTag(tag, "release")
+		if parseErr != nil {
 			continue
 		}
 		if !includePrereleases && version.Prerelease() != "" {

@@ -39,6 +39,18 @@ func TestNewReleasePlan(t *testing.T) {
 		assert.True(t, plan.HomebrewSkipUpload)
 	})
 
+	t.Run("Should keep a named tag in its own range and prerelease core", func(t *testing.T) {
+		prefix := TagPrefix("ui-v")
+		plan, err := prefix.NewReleasePlan("HEAD", "abc123", "0.1.14-beta.1", "ui-v0.1.13", ReleaseChannelBeta)
+		require.NoError(t, err)
+		assert.Equal(t, "ui-v0.1.14-beta.1", plan.Tag)
+		assert.Equal(t, "ui-v0.1.13..abc123", plan.GitRange)
+		core, err := prefix.CoreReleaseTag(plan.Tag)
+		require.NoError(t, err)
+		assert.Equal(t, "ui-v0.1.14", core)
+		_, err = prefix.BuildReleaseGitRange("v0.2.1", "abc123")
+		require.Error(t, err)
+	})
 	for _, channel := range []ReleaseChannel{ReleaseChannelStable, ReleaseChannelLegacy} {
 		t.Run("Should create the stable publication plan for "+string(channel), func(t *testing.T) {
 			t.Parallel()

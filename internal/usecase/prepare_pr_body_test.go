@@ -22,7 +22,7 @@ func TestPreparePRBodyUseCase_Execute(t *testing.T) {
 			Changelog:    "### Features\n- New feature",
 			ReleaseNotes: "### Release Notes\n\n#### Highlights\n\n##### Shared layout package\nMore details here.",
 		}
-		body, err := uc.Execute(t.Context(), release)
+		body, err := uc.Execute(testUseCaseContext(t), release)
 		require.NoError(t, err)
 		assert.Equal(t, `
 ## Release v1.0.0
@@ -61,7 +61,7 @@ More details here.
 			Changelog:    strings.Repeat("- fix: release change\n", 250),
 			ReleaseNotes: releaseNotes.String(),
 		}
-		body, err := uc.Execute(t.Context(), release)
+		body, err := uc.Execute(testUseCaseContext(t), release)
 		require.NoError(t, err)
 		assert.LessOrEqual(t, utf8.RuneCountInString(body), 65_536)
 		assert.Contains(t, body, "RELEASE_BODY.md")
@@ -79,7 +79,7 @@ More details here.
 			Version:   version,
 			Changelog: strings.Repeat("界", 65_537),
 		}
-		body, err := uc.Execute(t.Context(), release)
+		body, err := uc.Execute(testUseCaseContext(t), release)
 		require.NoError(t, err)
 		assert.LessOrEqual(t, utf8.RuneCountInString(body), 65_536)
 		assert.Contains(t, body, "RELEASE_BODY.md")
@@ -92,7 +92,7 @@ More details here.
 			Changelog:    "### Features\n- New feature\n### Bug Fixes\n- Fixed bug",
 			ReleaseNotes: "### Release Notes\n\n#### Highlights\n\n##### Shared layout package\nMore details here.",
 		}
-		body, err := uc.Execute(t.Context(), release)
+		body, err := uc.Execute(testUseCaseContext(t), release)
 		require.NoError(t, err)
 		assert.Contains(t, body, "Release v1.0.0")
 		assert.Contains(t, body, "This PR prepares the release of version v1.0.0")
@@ -111,7 +111,7 @@ More details here.
 			Changelog:    "",
 			ReleaseNotes: "",
 		}
-		body, err := uc.Execute(t.Context(), release)
+		body, err := uc.Execute(testUseCaseContext(t), release)
 		require.NoError(t, err)
 		assert.Contains(t, body, "Release v0.1.0")
 		assert.Contains(t, body, "### Changelog")
@@ -150,7 +150,7 @@ More details here.
 - Race condition in cache`,
 			ReleaseNotes: "### Release Notes\n\n#### Features\n\n##### Templated example\nLiteral braces: {{ .Value }}",
 		}
-		body, err := uc.Execute(t.Context(), release)
+		body, err := uc.Execute(testUseCaseContext(t), release)
 		require.NoError(t, err)
 		assert.Contains(t, body, "Release v2.0.0")
 		assert.Contains(t, body, "### Added")
@@ -170,7 +170,7 @@ More details here.
 - fix: block javascript: URLs in redirect params`,
 			ReleaseNotes: "### Release Notes\n\n```html\n<script>alert('xss')</script>\n```\n",
 		}
-		body, err := uc.Execute(t.Context(), release)
+		body, err := uc.Execute(testUseCaseContext(t), release)
 		require.NoError(t, err)
 		assert.Contains(t, body, "javascript: URLs")
 		assert.Contains(t, body, "<script>alert('xss')</script>")
@@ -183,7 +183,7 @@ More details here.
 			Changelog:    "### Features\nbad\x00value",
 			ReleaseNotes: "",
 		}
-		body, err := uc.Execute(t.Context(), release)
+		body, err := uc.Execute(testUseCaseContext(t), release)
 		require.Error(t, err)
 		assert.Empty(t, body)
 		assert.ErrorContains(t, err, "changelog contains invalid null byte")

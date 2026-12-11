@@ -7,13 +7,13 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Masterminds/semver/v3"
+	"github.com/compozy/releasepr/internal/config"
 	"github.com/compozy/releasepr/internal/repository"
 	"go.uber.org/zap"
 )
 
 var releasePRNumberSuffix = regexp.MustCompile(` \(#\d+\)$`)
-var releaseMergeSubject = regexp.MustCompile(`^Merge pull request #\d+ from [^/]+/release/(v\S+)$`)
+var releaseMergeSubject = regexp.MustCompile(`^Merge pull request #\d+ from [^/]+/release/(\S+)$`)
 
 func (o *PRReleaseOrchestrator) releaseAlreadyMerged(ctx context.Context, version string) (bool, error) {
 	message, err := o.gitRepo.BaseHeadMessage(ctx, "main")
@@ -34,18 +34,19 @@ func (o *PRReleaseOrchestrator) releaseAlreadyMerged(ctx context.Context, versio
 	return true, nil
 }
 
-func ownedReleasePR(pr *repository.PullRequest) bool {
+func ownedReleasePR(release *config.ReleaseContext, pr *repository.PullRequest) bool {
 	if !pr.SameRepository {
 		return false
 	}
-	version, ok := strings.CutPrefix(pr.Head, "release/v")
+	version, ok := strings.CutPrefix(pr.Head, "release/")
 	if !ok {
 		return false
 	}
-	if _, err := semver.StrictNewVersion(version); err != nil {
+	if _, err := release.TagPrefix.ParseTag(version, "release"); err != nil {
 		return false
 	}
-	return slices.Contains(pr.Labels, releasePRLabelPending) || pr.Title == releasePullRequestTitle("v"+version)
+	return slices.Contains(pr.Labels, release.Label(releasePRLabelPending)) ||
+		pr.Title == releasePullRequestTitle(version)
 }
 
 func (o *PRReleaseOrchestrator) supersedeReleasePRs(ctx context.Context, branch string, dryRun bool) error {
@@ -56,7 +57,7 @@ func (o *PRReleaseOrchestrator) supersedeReleasePRs(ctx context.Context, branch 
 	var replacement repository.PullRequest
 	var stale []repository.PullRequest
 	for _, pr := range prs {
-		if !ownedReleasePR(&pr) {
+		if !ownedReleasePR(config.FromContext(ctx).Release(), &pr) {
 			continue
 		}
 		if pr.Head == branch {

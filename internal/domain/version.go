@@ -43,5 +43,9 @@ func (v *Version) Compare(other *Version) int {
 
 // String returns the version string with v prefix.
 func (v *Version) String() string {
-	return "v" + v.Version.String()
+	return v.Tag(DefaultTagPrefix)
+}
+
+func (v *Version) Tag(prefix TagPrefix) string {
+	return string(prefix) + v.Version.String()
 }

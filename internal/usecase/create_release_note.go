@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/compozy/releasepr/internal/config"
+
 	"github.com/compozy/releasepr/internal/domain"
 	"github.com/compozy/releasepr/internal/repository"
 	"github.com/spf13/afero"
@@ -30,7 +32,7 @@ type CreateReleaseNoteUseCase struct {
 }
 
 // Execute creates the release note file and returns its relative path.
-func (uc *CreateReleaseNoteUseCase) Execute(_ context.Context, input CreateReleaseNoteInput) (string, error) {
+func (uc *CreateReleaseNoteUseCase) Execute(ctx context.Context, input CreateReleaseNoteInput) (string, error) {
 	title := strings.TrimSpace(input.Title)
 	if title == "" {
 		return "", fmt.Errorf("title cannot be empty")
@@ -39,11 +41,12 @@ func (uc *CreateReleaseNoteUseCase) Execute(_ context.Context, input CreateRelea
 	if err != nil {
 		return "", err
 	}
-	if err := uc.ensureReleaseNotesDir(); err != nil {
+	dir := config.FromContext(ctx).Release().ReleaseNotesDir
+	if err := uc.ensureReleaseNotesDir(dir); err != nil {
 		return "", err
 	}
 	filename := uc.releaseNoteFilename(title)
-	path := filepath.Join(releaseNotesDir, filename)
+	path := filepath.Join(dir, filename)
 	content, err := buildReleaseNoteFileContent(title, noteType, input.Body)
 	if err != nil {
 		return "", fmt.Errorf("failed to build release note content: %w", err)
@@ -54,8 +57,8 @@ func (uc *CreateReleaseNoteUseCase) Execute(_ context.Context, input CreateRelea
 	return path, nil
 }
 
-func (uc *CreateReleaseNoteUseCase) ensureReleaseNotesDir() error {
-	if err := uc.fsRepo().MkdirAll(releaseNotesDir, 0755); err != nil {
+func (uc *CreateReleaseNoteUseCase) ensureReleaseNotesDir(dir string) error {
+	if err := uc.fsRepo().MkdirAll(dir, 0755); err != nil {
 		return fmt.Errorf("failed to create release notes directory: %w", err)
 	}
 	return nil

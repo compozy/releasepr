@@ -121,13 +121,14 @@ func (o *PRReleaseOrchestrator) runReleaseArtifactCommands(
 	previousTag string,
 ) (*releaseArtifactResult, error) {
 	cfg := config.FromContext(ctx)
+	commands := cfg.Release().ReleaseArtifacts
 	result := &releaseArtifactResult{
-		addPatterns: releaseArtifactAddPatterns(cfg.ReleaseArtifacts),
+		addPatterns: releaseArtifactAddPatterns(commands),
 	}
-	if len(cfg.ReleaseArtifacts) == 0 {
+	if len(commands) == 0 {
 		return result, nil
 	}
-	beforeFiles, err := o.releaseArtifactFiles(cfg.ReleaseArtifacts, false)
+	beforeFiles, err := o.releaseArtifactFiles(commands, false)
 	if err != nil {
 		return nil, err
 	}
@@ -136,15 +137,15 @@ func (o *PRReleaseOrchestrator) runReleaseArtifactCommands(
 		before[file] = struct{}{}
 	}
 	env := releaseArtifactEnvironment(cfg, version, branchName, previousTag)
-	for index := range cfg.ReleaseArtifacts {
-		command := &cfg.ReleaseArtifacts[index]
+	for index := range commands {
+		command := &commands[index]
 		name := strings.TrimSpace(command.Name)
 		o.logger(ctx).Info("Running release artifact command", zap.String("name", name))
 		if err := o.artifactRunner(ctx, command, env); err != nil {
 			return nil, fmt.Errorf("release artifact %q failed: %w", name, err)
 		}
 	}
-	afterFiles, err := o.releaseArtifactFiles(cfg.ReleaseArtifacts, true)
+	afterFiles, err := o.releaseArtifactFiles(commands, true)
 	if err != nil {
 		return nil, err
 	}
@@ -164,14 +165,16 @@ func releaseArtifactEnvironment(
 	branchName string,
 	previousTag string,
 ) map[string]string {
+	release := cfg.Release()
 	return map[string]string{
+		"PR_RELEASE_CONTEXT":        release.Name,
 		"PR_RELEASE_VERSION":        version,
-		"PR_RELEASE_VERSION_NUMBER": strings.TrimPrefix(version, "v"),
+		"PR_RELEASE_VERSION_NUMBER": release.VersionNumber(version),
 		"PR_RELEASE_BRANCH":         branchName,
 		"PR_RELEASE_PREVIOUS_TAG":   previousTag,
-		"PR_RELEASE_CHANGELOG_PATH": changelogFilePath,
-		"PR_RELEASE_BODY_PATH":      ReleaseBodyOutputFile,
-		"PR_RELEASE_NOTES_PATH":     ReleaseNotesOutputFile,
+		"PR_RELEASE_CHANGELOG_PATH": release.Changelog,
+		"PR_RELEASE_BODY_PATH":      release.ReleaseBody,
+		"PR_RELEASE_NOTES_PATH":     release.ReleaseNotes,
 		"PR_RELEASE_DATE":           time.Now().UTC().Format(time.RFC3339),
 		"PR_RELEASE_GITHUB_OWNER":   cfg.GithubOwner,
 		"PR_RELEASE_GITHUB_REPO":    cfg.GithubRepo,

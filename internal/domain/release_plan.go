@@ -58,6 +58,16 @@ func NewReleasePlan(
 	previousTag string,
 	channel ReleaseChannel,
 ) (*ReleasePlan, error) {
+	return DefaultTagPrefix.NewReleasePlan(ref, commit, version, previousTag, channel)
+}
+
+func (prefix TagPrefix) NewReleasePlan(
+	ref string,
+	commit string,
+	version string,
+	previousTag string,
+	channel ReleaseChannel,
+) (*ReleasePlan, error) {
 	if err := validateReleaseRef(ref); err != nil {
 		return nil, err
 	}
@@ -75,7 +85,7 @@ func NewReleasePlan(
 	if err != nil {
 		return nil, err
 	}
-	gitRange, err := BuildReleaseGitRange(previousTag, commit)
+	gitRange, err := prefix.BuildReleaseGitRange(previousTag, commit)
 	if err != nil {
 		return nil, err
 	}
@@ -83,7 +93,7 @@ func NewReleasePlan(
 		Ref:                ref,
 		Commit:             commit,
 		Version:            version,
-		Tag:                "v" + version,
+		Tag:                string(prefix) + version,
 		PreviousTag:        previousTag,
 		GitRange:           gitRange,
 		InitialRelease:     previousTag == "",

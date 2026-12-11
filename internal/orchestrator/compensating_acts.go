@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/compozy/releasepr/internal/config"
+
 	"github.com/compozy/releasepr/internal/logger"
 	"github.com/compozy/releasepr/internal/repository"
 	"github.com/compozy/releasepr/internal/usecase"
@@ -249,7 +251,7 @@ func (ca *CompensatingActions) RestoreArchivedReleaseNotes(ctx context.Context, 
 	if !result.GitKeepCreated {
 		return nil
 	}
-	if err := ca.fsRepo.Remove(ReleaseNotesGitKeepPath); err != nil && !os.IsNotExist(err) {
+	if err := ca.fsRepo.Remove(config.FromContext(ctx).Release().GitKeepPath()); err != nil && !os.IsNotExist(err) {
 		return fmt.Errorf("failed to remove release notes gitkeep: %w", err)
 	}
 	return nil

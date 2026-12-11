@@ -125,7 +125,7 @@ func TestArchiveReleaseNotesUseCase_Execute(t *testing.T) {
 			FSRepo:  fsRepo,
 			GitRepo: gitRepo,
 		}
-		result, err := uc.Execute(t.Context(), "v1.2.3")
+		result, err := uc.Execute(testUseCaseContext(t), "v1.2.3")
 		require.NoError(t, err)
 		require.Len(t, result.Moves, 2)
 		assert.True(t, result.GitKeepCreated)
@@ -143,7 +143,7 @@ func TestArchiveReleaseNotesUseCase_Execute(t *testing.T) {
 			FSRepo:  fsRepo,
 			GitRepo: gitRepo,
 		}
-		result, err := uc.Execute(t.Context(), "v1.2.3")
+		result, err := uc.Execute(testUseCaseContext(t), "v1.2.3")
 		require.NoError(t, err)
 		assert.Empty(t, result.Moves)
 		assert.False(t, result.GitKeepCreated)
@@ -161,7 +161,7 @@ func TestArchiveReleaseNotesUseCase_Execute(t *testing.T) {
 			FSRepo:  fsRepo,
 			GitRepo: gitRepo,
 		}
-		result, err := uc.Execute(t.Context(), "v1.2.3")
+		result, err := uc.Execute(testUseCaseContext(t), "v1.2.3")
 		require.Error(t, err)
 		assert.Nil(t, result)
 		assert.ErrorContains(t, err, "failed to archive release note")

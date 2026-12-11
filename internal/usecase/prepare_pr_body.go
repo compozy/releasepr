@@ -7,6 +7,8 @@ import (
 	"strings"
 	"text/template"
 
+	"github.com/compozy/releasepr/internal/config"
+
 	"github.com/compozy/releasepr/internal/domain"
 )
 
@@ -24,7 +26,7 @@ func (uc *PreparePRBodyUseCase) validateMarkdownContent(fieldName, content strin
 }
 
 // Execute runs the use case.
-func (uc *PreparePRBodyUseCase) Execute(_ context.Context, release *domain.Release) (string, error) {
+func (uc *PreparePRBodyUseCase) Execute(ctx context.Context, release *domain.Release) (string, error) {
 	if release == nil {
 		return "", fmt.Errorf("release cannot be nil")
 	}
@@ -37,12 +39,13 @@ func (uc *PreparePRBodyUseCase) Execute(_ context.Context, release *domain.Relea
 	if err := uc.validateMarkdownContent("release notes", release.ReleaseNotes); err != nil {
 		return "", err
 	}
+	settings := config.FromContext(ctx).Release()
 	safeData := struct {
 		Version      string
 		Changelog    string
 		ReleaseNotes string
 	}{
-		Version:      release.Version.String(),
+		Version:      release.Version.Tag(settings.TagPrefix),
 		Changelog:    strings.TrimSpace(release.Changelog),
 		ReleaseNotes: strings.TrimSpace(release.ReleaseNotes),
 	}
@@ -60,7 +63,13 @@ func (uc *PreparePRBodyUseCase) Execute(_ context.Context, release *domain.Relea
 	if err := uc.validateMarkdownContent("pr body", output); err != nil {
 		return "", fmt.Errorf("potential injection detected in PR body output")
 	}
-	return boundPullRequestBody(output, safeData.Version, safeData.Changelog, safeData.ReleaseNotes), nil
+	return boundPullRequestBody(
+		config.FromContext(ctx).Release(),
+		output,
+		safeData.Version,
+		safeData.Changelog,
+		safeData.ReleaseNotes,
+	), nil
 }
 
 const prBodyTemplate = `
