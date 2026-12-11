@@ -1,7 +1,7 @@
-## 0.0.36 - 2026-12-11
+## 0.0.37 - 2026-12-11
 
 
 
-### 🎉 Features
+### 🐛 Bug Fixes
 
-- Support independent release contexts in monorepos
+- Preserve imported changelog sections for release contexts
