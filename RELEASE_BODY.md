@@ -1,7 +1,7 @@
-## 0.0.38 - 2026-12-14
+## 0.0.39 - 2026-12-14
 
 
 
-### 🎉 Features
+### 🐛 Bug Fixes
 
-- Prepare release files on the checked-out commit for CI
+- Bump path-scoped releases from the latest stable tag
