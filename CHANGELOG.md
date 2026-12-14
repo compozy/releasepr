@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.0.38 - 2026-12-14
+
+
+
+### 🎉 Features
+
+- Prepare release files on the checked-out commit for CI
+
+
+
 ## 0.0.37 - 2026-12-11
 
 
@@ -12,6 +22,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### 🐛 Bug Fixes
 
 - Preserve imported changelog sections for release contexts
+
+
+
+### 📦 Build System
+
+- Prepare release v0.0.37 (#32)
 
 
 
@@ -496,6 +512,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - *(repo)* Fix build
 
 
+[0.0.38]: https://github.com/compozy/releasepr/compare/v0.0.37...v0.0.38
 [0.0.37]: https://github.com/compozy/releasepr/compare/v0.0.36...v0.0.37
 [0.0.36]: https://github.com/compozy/releasepr/compare/v0.0.35...v0.0.36
 [0.0.35]: https://github.com/compozy/releasepr/compare/v0.0.34...v0.0.35
