@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -70,6 +71,15 @@ func checkReleaseContexts(t *testing.T, binary string) {
 		command.Dir = dir
 		command.Env = append(os.Environ(), "GITHUB_REPOSITORY=test/releases", "GITHUB_TOKEN=local-fixture",
 			"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+os.DevNull)
+		if program == binary && slices.Contains(args, "prepare") {
+			command.Env = append(
+				command.Env,
+				"GITHUB_TOKEN=",
+				"RELEASE_TOKEN=",
+				"PR_RELEASE_GITHUB_TOKEN=",
+				"COMPOZY_RELEASE_GITHUB_TOKEN=",
+			)
+		}
 		var stdout, stderr bytes.Buffer
 		command.Stdout = &stdout
 		command.Stderr = &stderr
@@ -116,6 +126,8 @@ fs.writeFileSync(path, JSON.stringify(pkg) + "\n");
 	run("git", "add", ".")
 	run("git", "commit", "-m", "feat: sdk setup")
 	run("git", "tag", "v0.2.1")
+	assert.JSONEq(t, `{"has_changes":false}`, run(binary, "prepare"))
+	assert.Empty(t, run("git", "status", "--porcelain"))
 	// The config is present before the package has any matching commits.
 	write("ui-cliff.toml", `[changelog]
 body = """## {{ version }}
@@ -129,6 +141,7 @@ conventional_commits = true
 	run("git", "commit", "-m", "build: configure UI", "-m", "Release-As: 9.9.9")
 	run(binary, "pr-release", "--context", "ui", "--dry-run", "--skip-pr")
 	assert.Equal(t, "main\n", run("git", "branch", "--show-current"))
+	assert.Equal(t, "has_changes=false\n", run(binary, "--context", "ui", "prepare", "--format", "github"))
 	const changelogPath = "packages/ui/CHANGELOG.md"
 	const legacy = "## v0.1.12 (2026-11-21)\n\nPrior UI fix.\n\n## v0.1.11\n\nFirst import.\n"
 	write(changelogPath, "# Changelog\n\n"+legacy)
@@ -169,6 +182,11 @@ conventional_commits = true
 		"release_ref=HEAD\nrelease_commit="+head+"\nrelease_version=0.1.13\nrelease_tag=ui-v0.1.13\nrelease_previous_tag=\nrelease_git_range=\nrelease_initial=true\nrelease_channel=stable\ngithub_prerelease=false\ngithub_make_latest=true\nnpm_tag=latest\nhomebrew_skip_upload=false\n",
 		plan("0.1.13"),
 	)
+	assert.Equal(t, "has_changes=true\nrelease_version=0.1.13\nrelease_tag=ui-v0.1.13\nrelease_commit="+head+
+		"\nrelease_previous_tag=\nrelease_body=packages/ui/RELEASE_BODY.md\n", run(binary, "--context", "ui", "prepare", "--format", "github"))
+	assert.Equal(t, head+"\n", run("git", "rev-parse", "HEAD"))
+	assert.Equal(t, "main\n", run("git", "branch", "--show-current"))
+	assert.Equal(t, "v0.2.1\n", run("git", "tag"))
 	body := run(binary, "--context", "ui", "release-body", "--initial", "--tag", "ui-v0.1.13")
 	assert.Contains(t, body, "## ui-v0.1.13")
 	assert.Contains(t, body, "improve dialog")
@@ -209,6 +227,13 @@ conventional_commits = true
 	write("packages/ui/dialog.ts", "export const dialog = true")
 	run("git", "add", ".")
 	run("git", "commit", "-m", "fix: close dialog", "-m", "Release-As: 0.1.15")
+	head = strings.TrimSpace(run("git", "rev-parse", "HEAD"))
+	assert.JSONEq(t, `{"has_changes":true,"release_version":"0.1.15","release_tag":"ui-v0.1.15",
+    "release_commit":"`+head+`","release_previous_tag":"ui-v0.1.13","release_body":"packages/ui/RELEASE_BODY.md"}`,
+		run(binary, "--context", "ui", "prepare", "--format", "json"))
+	prepared, err := os.ReadFile(filepath.Join(dir, "packages", "ui", "package.json"))
+	require.NoError(t, err)
+	assert.Contains(t, string(prepared), `"version":"0.1.15"`)
 	next := plan("0.1.15")
 	assert.Contains(t, next, "release_previous_tag=ui-v0.1.13\nrelease_git_range=ui-v0.1.13..")
 	assert.Contains(t, next, "release_initial=false\n")
@@ -221,4 +246,18 @@ conventional_commits = true
 	assert.Contains(t, body, "close dialog")
 	assert.NotContains(t, body, "sdk enhancement")
 	assert.NotContains(t, body, "##### UI note")
+	run("git", "tag", "v0.2.3")
+	write("sdk.txt", "next")
+	run("git", "add", "sdk.txt")
+	run("git", "commit", "-m", "feat: next sdk", "-m", "Release-As: 1.2.3")
+	head = strings.TrimSpace(run("git", "rev-parse", "HEAD"))
+	run("git", "switch", "--detach", "HEAD")
+	refs := run("git", "show-ref")
+	assert.JSONEq(t, `{"has_changes":true,"release_version":"1.2.3","release_tag":"v1.2.3",
+    "release_commit":"`+head+`","release_previous_tag":"v0.2.3","release_body":"RELEASE_BODY.md"}`, run(binary, "prepare"))
+	assert.Equal(t, refs, run("git", "show-ref"))
+	assert.Empty(t, run("git", "branch", "--show-current"))
+	manifest, err := os.ReadFile(filepath.Join(dir, "package.json"))
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"version":"1.2.3"}`, string(manifest))
 }

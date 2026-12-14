@@ -168,6 +168,7 @@ func addOrchestratorCommands(
 		c.npmSvc,
 	)
 	rootCmd.AddCommand(NewPRReleaseCmd(prOrch))
+	rootCmd.AddCommand(NewPrepareCmd(prOrch))
 	rootCmd.AddCommand(NewPlanCmd(usecase.NewPlanReleaseUseCase(gitExtRepo)))
 
 	// Create Dry Run orchestrator

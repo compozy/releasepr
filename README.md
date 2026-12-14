@@ -182,6 +182,7 @@ The CLI is built with Cobra and exposes the following commands:
 | `add-note`     | Create a custom release note entry                   |
 | `pr-release`   | Run the full release orchestration workflow          |
 | `dry-run`      | Execute release steps without pushing or opening PRs |
+| `prepare`      | Generate release files for the checked-out HEAD      |
 | `plan`         | Validate and emit an explicit release plan           |
 | `release-body` | Render a release body from an explicit Git range     |
 | `version`      | Print build metadata                                 |
@@ -233,6 +234,47 @@ The generated files live in `.release-notes/` and are archived automatically to
 
 > Prefer not to use `jq`? Head to the [Releases](https://github.com/compozy/releasepr/releases) page,
 > pick the desired tag manually, and substitute it for `${VERSION}` in the snippet above.
+
+### Prepare release files in CI
+
+Use a disposable checkout with full history and tags (`fetch-depth: 0` in
+GitHub Actions). Install git-cliff and the tools required by your configured
+artifact commands. Run one of these commands at the repository root.
+
+```bash
+pr-release prepare --format json
+pr-release --context ui prepare --format github >> "$GITHUB_OUTPUT"
+```
+
+`prepare` uses local tags, scoped changes, version calculation and `Release-As`
+footers for the selected context. It works on detached HEAD and needs no
+GitHub token. It updates the default train's root package.json when present,
+writes the changelog, historical notes and release body, then runs
+`release_artifacts`. Named contexts use those commands to update their own
+manifests. `PR_RELEASE_BRANCH` is the current branch or `HEAD` when detached.
+Keep artifact commands local and side-effect free outside the checkout.
+The CLI leaves notes unarchived and does not stage, commit, switch or create
+branches, push, tag, open a PR or publish. A failure can leave partial files.
+
+JSON is the default. GitHub format emits the same keys as single-line
+`key=value` records. Diagnostics go to stderr. With no changes, the command
+exits successfully without writing files and returns only `{"has_changes":false}`
+or `has_changes=false`. With changes, stdout contains these fields.
+
+```json
+{
+  "has_changes": true,
+  "release_version": "0.1.15",
+  "release_tag": "ui-v0.1.15",
+  "release_commit": "0123456789abcdef0123456789abcdef01234567",
+  "release_previous_tag": "ui-v0.1.13",
+  "release_body": "packages/ui/RELEASE_BODY.md"
+}
+```
+
+The version has no prefix. The commit is the full checked-out HEAD SHA.
+The previous tag is empty for the initial release. The body path is relative
+to the repository root.
 
 ### Plan an explicit release
 
