@@ -38,7 +38,7 @@ func (uc *CalculateVersionUseCase) WithPredecessor(ctx context.Context) (*domain
 func (uc *CalculateVersionUseCase) fromTag(ctx context.Context, latestTag string) (*domain.Version, error) {
 	var err error
 	release := config.FromContext(ctx).Release()
-	if latestTag == "" && release.Name == "" {
+	if latestTag == "" && release.Name == "" && !release.HasPathScope() {
 		if initialVersion := os.Getenv("INITIAL_VERSION"); initialVersion != "" {
 			latestTag = initialVersion
 		} else {

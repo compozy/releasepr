@@ -28,6 +28,10 @@ func TestCLIOutputContract(t *testing.T) {
 	buildOutput, err := build.CombinedOutput()
 	require.NoError(t, err, string(buildOutput))
 
+	t.Run("Should bump the scoped default release from a tag outside its paths", func(t *testing.T) {
+		checkScopedDefaultRelease(t, binaryPath)
+	})
+
 	t.Run(
 		"Should isolate UI releases in a repository with SDK tags",
 		func(t *testing.T) { checkReleaseContexts(t, binaryPath) },
@@ -62,7 +66,7 @@ func TestCLIOutputContract(t *testing.T) {
 	})
 }
 
-func checkReleaseContexts(t *testing.T, binary string) {
+func newReleaseRepo(t *testing.T, binary string) (string, func(string, ...string) string, func(string, string)) {
 	t.Helper()
 	dir := t.TempDir()
 	run := func(program string, args ...string) string {
@@ -98,6 +102,52 @@ func checkReleaseContexts(t *testing.T, binary string) {
 	origin := filepath.Join(t.TempDir(), "origin.git")
 	run("git", "init", "--bare", origin)
 	run("git", "remote", "add", "origin", "file://localhost"+origin)
+	return dir, run, write
+}
+
+func checkScopedDefaultRelease(t *testing.T, binary string) {
+	t.Helper()
+	dir, run, write := newReleaseRepo(t, binary)
+	write("cliff.toml", `[changelog]
+body = """## {{ version }}
+{% for commit in commits %}- {{ commit.message }}
+{% endfor %}"""
+[git]
+include_paths = ["sdk.txt"]
+conventional_commits = true
+[bump]
+initial_tag = "v0.1.0"
+`)
+	run("git", "add", "cliff.toml")
+	run("git", "commit", "-m", "build: configure releases")
+	write("sdk.txt", "original")
+	run("git", "add", ".")
+	run("git", "commit", "-m", "feat: sdk enhancement", "-m", "Release-As: 0.2.2")
+	assert.Contains(t, run(binary, "prepare"), "v0.2.2")
+	run("git", "tag", "v0.2.2")
+	write("ci.yml", "updated")
+	run("git", "add", "ci.yml")
+	run("git", "commit", "-m", "build: update CI")
+	run("git", "tag", "v0.2.3")
+	write("ci.yml", "updated again")
+	run("git", "add", "ci.yml")
+	run("git", "commit", "-m", "build: configure SDK", "-m", "Release-As: 9.0.0")
+	write("sdk.txt", "patched")
+	run("git", "add", "sdk.txt")
+	run("git", "commit", "-m", "fix: patch sdk")
+	head := strings.TrimSpace(run("git", "rev-parse", "HEAD"))
+	require.JSONEq(t, `{"has_changes":true,"release_version":"0.2.4","release_tag":"v0.2.4",
+    "release_commit":"`+head+`","release_previous_tag":"v0.2.3","release_body":"RELEASE_BODY.md"}`, run(binary, "prepare"))
+	sdkBody, err := os.ReadFile(filepath.Join(dir, "RELEASE_BODY.md"))
+	require.NoError(t, err)
+	assert.Contains(t, string(sdkBody), "patch sdk")
+	assert.NotContains(t, string(sdkBody), "sdk enhancement")
+	assert.NotContains(t, string(sdkBody), "configure SDK")
+}
+
+func checkReleaseContexts(t *testing.T, binary string) {
+	t.Helper()
+	dir, run, write := newReleaseRepo(t, binary)
 	write(".pr-release.yaml", `contexts:
   ui:
     tag_prefix: ui-v

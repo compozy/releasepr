@@ -161,12 +161,10 @@ func (s *cliffService) CalculateNextVersion(ctx context.Context, latestTag strin
 		return nil, fmt.Errorf("invalid latest tag: %w", err)
 	}
 
-	// git-cliff determines the next version relative to the most recent tag
-	// automatically.  Supplying --tag together with --bumped-version makes it
-	// interpret the given tag as the *target* version, which results in the
-	// same tag being echoed back.  Therefore we only need --bumped-version.
+	// Path filtering can hide the commit carrying the last stable tag.
+	release := config.FromContext(ctx).Release()
 	args := []string{"--bumped-version"}
-	if config.FromContext(ctx).Release().Name != "" && latestTag != "" {
+	if latestTag != "" && (release.Name != "" || release.HasPathScope()) {
 		args = append(args, latestTag+"..HEAD")
 	}
 
@@ -176,7 +174,7 @@ func (s *cliffService) CalculateNextVersion(ctx context.Context, latestTag strin
 	}
 
 	// Validate output before parsing
-	versionStr := config.FromContext(ctx).Release().VersionNumber(strings.TrimSpace(string(output)))
+	versionStr := release.VersionNumber(strings.TrimSpace(string(output)))
 	if versionStr == "" {
 		return nil, fmt.Errorf("git-cliff returned empty version")
 	}
