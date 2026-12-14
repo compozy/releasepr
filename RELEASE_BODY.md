@@ -1,7 +1,7 @@
-## 0.0.37 - 2026-12-11
+## 0.0.38 - 2026-12-14
 
 
 
-### 🐛 Bug Fixes
+### 🎉 Features
 
-- Preserve imported changelog sections for release contexts
+- Prepare release files on the checked-out commit for CI
